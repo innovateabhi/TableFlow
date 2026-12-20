@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class SubscriptionPayment extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'subscription_id',
+        'restaurant_id',
+        'amount',
+        'gst_amount',
+        'total_amount',
+        'payment_method',
+        'transaction_reference',
+        'status',
+        'notes',
+        'verified_by',
+        'verified_at',
+    ];
+
+    protected $casts = [
+        'amount' => 'float',
+        'gst_amount' => 'float',
+        'total_amount' => 'float',
+        'verified_at' => 'datetime',
+    ];
+
+    public function subscription()
+    {
+        return $this->belongsTo(Subscription::class);
+    }
+
+    public function restaurant()
+    {
+        return $this->belongsTo(Restaurant::class);
+    }
+
+    public function verifier()
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+}

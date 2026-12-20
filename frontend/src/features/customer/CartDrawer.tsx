@@ -1,0 +1,245 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { X, Plus, Minus, Trash2, ArrowRight } from 'lucide-react';
+import { Restaurant, Table } from '../../types';
+import { useCartStore } from '../../stores/cartStore';
+import { formatCurrency } from '../../utils/format';
+import api from '../../services/api';
+
+interface CartDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  restaurant: Restaurant;
+  table: Table;
+  session: { id: number; session_code: string };
+}
+
+export const CartDrawer: React.FC<CartDrawerProps> = ({
+  isOpen,
+  onClose,
+  restaurant,
+  table,
+  session,
+}) => {
+  const navigate = useNavigate();
+  const { items, updateQuantity, removeItem, clearCart, getSubtotal, getTaxAmount, getServiceCharge, getTotalAmount } =
+    useCartStore();
+
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const subtotal = getSubtotal();
+  const taxRate = restaurant.tax_percentage || 5.0;
+  const serviceRate = restaurant.service_charge_percentage || 0.0;
+  const tax = getTaxAmount(taxRate);
+  const service = getServiceCharge(serviceRate);
+  const grandTotal = getTotalAmount(taxRate, serviceRate);
+
+  const handlePlaceOrder = async () => {
+    if (items.length === 0) return;
+
+    try {
+      setIsSubmitting(true);
+      setSubmitError(null);
+
+      // Generate unpredictable UUID v4-like idempotency key
+      const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+      const payload = {
+        restaurant_id: restaurant.id,
+        table_id: table.id,
+        session_code: session.session_code,
+        idempotency_key: idempotencyKey,
+        customer_name: customerName.trim() || undefined,
+        customer_phone: customerPhone.trim() || undefined,
+        notes: orderNotes.trim() || undefined,
+        items: items.map((ci) => ({
+          menu_item_id: ci.menuItem.id,
+          quantity: ci.quantity,
+          variant_id: ci.variant?.id,
+          addon_ids: ci.addons.map((a) => a.id),
+          notes: ci.notes,
+        })),
+      };
+
+      const res = await api.post('/public/orders', payload);
+
+      if (res.data.success || res.data.order) {
+        clearCart();
+        onClose();
+        navigate(`/r/${restaurant.slug}/order/${res.data.order.order_number}`);
+      }
+    } catch (err: any) {
+      setSubmitError(err.response?.data?.message || 'Failed to place order. Please check with waiter.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden">
+      {/* Backdrop */}
+      <div className="fixed inset-0 bg-black/50 transition-opacity" onClick={onClose} />
+
+      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+        <div className="w-screen max-w-md bg-white shadow-elevated flex flex-col">
+          {/* Header */}
+          <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-canvas">
+            <div>
+              <h2 className="text-base font-bold text-heading">Your Table Order</h2>
+              <p className="text-xs text-subtext">
+                Table {table.table_number} • {restaurant.name}
+              </p>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1 rounded-lg text-subtext hover:text-heading transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Cart items list */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {submitError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-status-error">
+                {submitError}
+              </div>
+            )}
+
+            {items.length === 0 ? (
+              <div className="py-16 text-center text-subtext">
+                <p className="text-sm font-semibold">Your cart is empty</p>
+                <p className="text-xs mt-1">Select delicious dishes from the menu to get started.</p>
+              </div>
+            ) : (
+              items.map((item) => (
+                <div
+                  key={item.cartItemId}
+                  className="bg-white rounded-xl border border-border p-3 flex justify-between gap-3 shadow-xs"
+                >
+                  <div className="flex-1">
+                    <h4 className="text-xs font-bold text-heading">{item.menuItem.name}</h4>
+                    {item.variant && (
+                      <span className="text-[10px] text-subtext block">
+                        Portion: {item.variant.name}
+                      </span>
+                    )}
+                    {item.addons.length > 0 && (
+                      <span className="text-[10px] text-terracotta block">
+                        + {item.addons.map((a) => a.name).join(', ')}
+                      </span>
+                    )}
+                    {item.notes && (
+                      <span className="text-[10px] text-subtext italic block">
+                        "{item.notes}"
+                      </span>
+                    )}
+                    <span className="text-xs font-bold text-forest mt-1 block">
+                      {formatCurrency(item.calculatedPrice * item.quantity)}
+                    </span>
+                  </div>
+
+                  {/* Quantity Stepper */}
+                  <div className="flex flex-col items-end justify-between">
+                    <button
+                      onClick={() => removeItem(item.cartItemId)}
+                      className="text-subtext hover:text-status-error p-1 transition-colors"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                    <div className="flex items-center border border-border rounded-lg bg-canvas">
+                      <button
+                        onClick={() => updateQuantity(item.cartItemId, -1)}
+                        className="px-2 py-1 text-subtext hover:text-heading"
+                      >
+                        <Minus size={11} />
+                      </button>
+                      <span className="px-2 text-xs font-bold">{item.quantity}</span>
+                      <button
+                        onClick={() => updateQuantity(item.cartItemId, 1)}
+                        className="px-2 py-1 text-subtext hover:text-heading"
+                      >
+                        <Plus size={11} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+
+            {items.length > 0 && (
+              <div className="pt-2 border-t border-border space-y-3">
+                <input
+                  type="text"
+                  placeholder="Your Name (Optional)"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest"
+                />
+                <input
+                  type="tel"
+                  placeholder="Mobile Number (Optional)"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Add kitchen note for entire order..."
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Pricing Summary & Checkout Button */}
+          {items.length > 0 && (
+            <div className="p-5 border-t border-border bg-canvas/60 space-y-2">
+              <div className="flex items-center justify-between text-xs text-subtext">
+                <span>Subtotal</span>
+                <span className="font-semibold text-heading">{formatCurrency(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-subtext">
+                <span>GST ({taxRate}%)</span>
+                <span>{formatCurrency(tax)}</span>
+              </div>
+              {serviceRate > 0 && (
+                <div className="flex items-center justify-between text-xs text-subtext">
+                  <span>Service Charge ({serviceRate}%)</span>
+                  <span>{formatCurrency(service)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-sm font-bold text-heading pt-2 border-t border-border">
+                <span>Total Amount</span>
+                <span className="text-terracotta">{formatCurrency(grandTotal)}</span>
+              </div>
+
+              <button
+                disabled={isSubmitting}
+                onClick={handlePlaceOrder}
+                className="w-full mt-3 py-3 px-4 bg-terracotta hover:bg-terracotta-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {isSubmitting ? (
+                  <span>Sending to Kitchen...</span>
+                ) : (
+                  <>
+                    <span>Confirm & Send Order to Kitchen</span>
+                    <ArrowRight size={15} />
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
