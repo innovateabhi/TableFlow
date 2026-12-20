@@ -11,20 +11,69 @@ use App\Models\OrderItemAddon;
 use App\Models\OrderStatusHistory;
 use App\Models\Restaurant;
 use App\Models\RestaurantTable;
+use App\Models\Subscription;
 use App\Models\TableQrToken;
 use App\Models\TableSession;
 use App\Models\WaiterRequest;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PublicQrController extends Controller
 {
+    private function isRestaurantOrderable(Restaurant $restaurant): bool
+    {
+        if (in_array($restaurant->status, ['expired', 'suspended'], true)) {
+            return false;
+        }
+
+        $sub = Subscription::where('restaurant_id', $restaurant->id)->latest('id')->first();
+        if (!$sub) {
+            return $restaurant->status !== 'expired';
+        }
+
+        if (in_array($sub->status, ['expired', 'suspended', 'cancelled'], true)) {
+            return false;
+        }
+
+        if ($sub->status === 'trial' && $sub->trial_ends_at && Carbon::parse($sub->trial_ends_at)->isPast()) {
+            $sub->update(['status' => 'expired']);
+            $restaurant->update(['status' => 'expired']);
+            return false;
+        }
+
+        if ($sub->status === 'active' && $sub->current_period_end && Carbon::parse($sub->current_period_end)->isPast()) {
+            $sub->update(['status' => 'expired']);
+            $restaurant->update(['status' => 'expired']);
+            return false;
+        }
+
+        return true;
+    }
+
+    private function getCachedPublicMenu(Restaurant $restaurant)
+    {
+        return Cache::remember("public_menu_{$restaurant->id}", 300, function () use ($restaurant) {
+            return $restaurant->categories()
+                ->where('is_active', true)
+                ->with([
+                    'items' => function ($q) {
+                        $q->where('is_available', true)
+                            ->orderBy('sort_order')
+                            ->with(['variants', 'addonGroups.addons' => function ($aq) {
+                                $aq->where('is_available', true);
+                            }]);
+                    }
+                ])
+                ->get();
+        });
+    }
+
     /**
      * Resolve a scanned QR code secure_token
-     * Returns restaurant profile, table details, active table session, and full categorized menu
      */
     public function resolveToken(string $token): JsonResponse
     {
@@ -33,7 +82,7 @@ class PublicQrController extends Controller
             ->where('is_active', true)
             ->first();
 
-        if (!$qrToken) {
+        if (!$qrToken || !$qrToken->restaurant || !$qrToken->table || !$qrToken->table->is_active) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid or expired QR code. Please ask restaurant staff for assistance.',
@@ -43,47 +92,42 @@ class PublicQrController extends Controller
         $restaurant = $qrToken->restaurant;
         $table = $qrToken->table;
 
-        // Check if restaurant trial or subscription allows ordering
-        if ($restaurant->status === 'expired' || $restaurant->status === 'suspended') {
+        if (!$this->isRestaurantOrderable($restaurant)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Online ordering is currently suspended for this establishment.',
+                'message' => 'Online ordering is currently unavailable for this establishment.',
             ], 403);
         }
 
-        // Find or create active table session
-        $session = TableSession::firstOrCreate(
-            [
-                'restaurant_id' => $restaurant->id,
-                'table_id' => $table->id,
-                'status' => 'active',
-            ],
-            [
-                'session_code' => 'SESS-' . strtoupper(Str::random(8)),
-                'started_at' => now(),
-                'total_orders_count' => 0,
-                'total_amount' => 0.00,
-            ]
-        );
+        // Concurrency-safe active table session lookup/creation
+        $session = DB::transaction(function () use ($restaurant, $table) {
+            $lockedTable = RestaurantTable::where('id', $table->id)->lockForUpdate()->first();
 
-        // Update table status to occupied if it was available
-        if ($table->status === 'available') {
-            $table->update(['status' => 'occupied']);
-        }
+            $activeSession = TableSession::where('restaurant_id', $restaurant->id)
+                ->where('table_id', $lockedTable->id)
+                ->where('status', 'active')
+                ->first();
 
-        // Fetch full active menu with categories, items, variants, and addons
-        $categories = $restaurant->categories()
-            ->where('is_active', true)
-            ->with([
-                'items' => function ($q) {
-                    $q->where('is_available', true)
-                        ->orderBy('sort_order')
-                        ->with(['variants', 'addonGroups.addons' => function ($aq) {
-                            $aq->where('is_available', true);
-                        }]);
-                }
-            ])
-            ->get();
+            if (!$activeSession) {
+                $activeSession = TableSession::create([
+                    'restaurant_id' => $restaurant->id,
+                    'table_id' => $lockedTable->id,
+                    'session_code' => 'SESS-' . strtoupper(Str::random(10)),
+                    'status' => 'active',
+                    'started_at' => now(),
+                    'total_orders_count' => 0,
+                    'total_amount' => 0.00,
+                ]);
+            }
+
+            if ($lockedTable->status === 'available') {
+                $lockedTable->update(['status' => 'occupied']);
+            }
+
+            return $activeSession;
+        });
+
+        $categories = $this->getCachedPublicMenu($restaurant);
 
         return response()->json([
             'success' => true,
@@ -126,45 +170,47 @@ class PublicQrController extends Controller
             return response()->json(['message' => 'Restaurant not found.'], 404);
         }
 
-        $categories = $restaurant->categories()
-            ->where('is_active', true)
-            ->with([
-                'items' => function ($q) {
-                    $q->where('is_available', true)
-                        ->orderBy('sort_order')
-                        ->with(['variants', 'addonGroups.addons']);
-                }
-            ])
-            ->get();
+        $categories = $this->getCachedPublicMenu($restaurant);
 
         return response()->json([
-            'restaurant' => $restaurant,
+            'restaurant' => [
+                'id' => $restaurant->id,
+                'name' => $restaurant->name,
+                'slug' => $restaurant->slug,
+                'logo_url' => $restaurant->logo_url,
+                'cover_url' => $restaurant->cover_url,
+                'brand_color' => $restaurant->brand_color,
+                'currency' => $restaurant->currency,
+                'tax_percentage' => $restaurant->tax_percentage,
+                'service_charge_percentage' => $restaurant->service_charge_percentage,
+                'is_order_acceptance_active' => $restaurant->is_order_acceptance_active,
+            ],
             'categories' => $categories,
         ]);
     }
 
     /**
-     * Customer order placement (Transaction-safe & Idempotent)
+     * Customer order placement (Transaction-safe, Session-verified & Idempotent)
      */
     public function placeOrder(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'restaurant_id' => 'required|exists:restaurants,id',
-            'table_id' => 'required|exists:restaurant_tables,id',
             'session_code' => 'required|string',
             'idempotency_key' => 'required|string|max:64',
+            'table_id' => 'nullable|integer',
+            'restaurant_id' => 'nullable|integer',
             'customer_name' => 'nullable|string|max:100',
             'customer_phone' => 'nullable|string|max:32',
             'notes' => 'nullable|string|max:500',
             'items' => 'required|array|min:1',
-            'items.*.menu_item_id' => 'required|exists:menu_items,id',
+            'items.*.menu_item_id' => 'required|integer',
             'items.*.quantity' => 'required|integer|min:1|max:50',
             'items.*.variant_id' => 'nullable|integer',
             'items.*.addon_ids' => 'nullable|array',
             'items.*.notes' => 'nullable|string|max:200',
         ]);
 
-        // Check idempotency: if order with this key exists, return it immediately
+        // Idempotency check
         $existingOrder = Order::with(['items.addons', 'table', 'restaurant'])
             ->where('idempotency_key', $validated['idempotency_key'])
             ->first();
@@ -177,7 +223,31 @@ class PublicQrController extends Controller
             ], 200);
         }
 
-        $restaurant = Restaurant::findOrFail($validated['restaurant_id']);
+        // Derive restaurant and table exclusively from the active TableSession
+        $session = TableSession::where('session_code', $validated['session_code'])
+            ->where('status', 'active')
+            ->first();
+
+        if (!$session) {
+            return response()->json([
+                'message' => 'Your dining session is closed or invalid. Please re-scan the table QR code.'
+            ], 422);
+        }
+
+        if (isset($validated['table_id']) && (int) $validated['table_id'] !== (int) $session->table_id) {
+            return response()->json(['message' => 'Table mismatch for this dining session.'], 403);
+        }
+        if (isset($validated['restaurant_id']) && (int) $validated['restaurant_id'] !== (int) $session->restaurant_id) {
+            return response()->json(['message' => 'Restaurant mismatch for this dining session.'], 403);
+        }
+
+        $restaurant = Restaurant::findOrFail($session->restaurant_id);
+
+        if (!$this->isRestaurantOrderable($restaurant)) {
+            return response()->json([
+                'message' => 'This restaurant subscription is currently inactive. New orders cannot be placed.'
+            ], 403);
+        }
 
         if (!$restaurant->is_order_acceptance_active) {
             return response()->json([
@@ -185,13 +255,6 @@ class PublicQrController extends Controller
             ], 422);
         }
 
-        // Verify session
-        $session = TableSession::where('restaurant_id', $restaurant->id)
-            ->where('session_code', $validated['session_code'])
-            ->where('status', 'active')
-            ->firstOrFail();
-
-        // Calculate and create within atomic database transaction
         $order = DB::transaction(function () use ($validated, $restaurant, $session) {
             $subtotal = 0.0;
             $orderItemsToInsert = [];
@@ -211,24 +274,39 @@ class PublicQrController extends Controller
 
                 if (!empty($rawItem['variant_id'])) {
                     $variant = $menuItem->variants->firstWhere('id', $rawItem['variant_id']);
-                    if ($variant) {
-                        $variantName = $variant->name;
-                        $variantPrice = (float) $variant->price_modifier;
+                    if (!$variant) {
+                        throw new \Exception("Invalid portion variant selected for '{$menuItem->name}'.");
                     }
+                    $variantName = $variant->name;
+                    $variantPrice = (float) $variant->price_modifier;
                 }
 
+                $selectedAddonIds = $rawItem['addon_ids'] ?? [];
                 $addonsTotal = 0.0;
                 $addonsToAttach = [];
-                if (!empty($rawItem['addon_ids'])) {
-                    foreach ($menuItem->addonGroups as $group) {
-                        foreach ($group->addons as $addon) {
-                            if (in_array($addon->id, $rawItem['addon_ids'])) {
-                                $addonsTotal += (float) $addon->price;
-                                $addonsToAttach[] = [
-                                    'name' => $addon->name,
-                                    'price' => (float) $addon->price,
-                                ];
-                            }
+
+                foreach ($menuItem->addonGroups as $group) {
+                    $groupAddonIds = $group->addons->where('is_available', true)->pluck('id')->all();
+                    $chosenInGroup = array_values(array_intersect($selectedAddonIds, $groupAddonIds));
+                    $chosenCount = count($chosenInGroup);
+
+                    if ($group->is_required && $chosenCount < max(1, (int) $group->min_selections)) {
+                        throw new \Exception("Please select required option(s) for '{$group->name}' on '{$menuItem->name}'.");
+                    }
+                    if ($group->min_selections > 0 && $chosenCount < $group->min_selections) {
+                        throw new \Exception("Select at least {$group->min_selections} option(s) for '{$group->name}'.");
+                    }
+                    if ($group->max_selections > 0 && $chosenCount > $group->max_selections) {
+                        throw new \Exception("Select at most {$group->max_selections} option(s) for '{$group->name}'.");
+                    }
+
+                    foreach ($group->addons as $addon) {
+                        if (in_array($addon->id, $chosenInGroup, true)) {
+                            $addonsTotal += (float) $addon->price;
+                            $addonsToAttach[] = [
+                                'name' => $addon->name,
+                                'price' => (float) $addon->price,
+                            ];
                         }
                     }
                 }
@@ -238,7 +316,7 @@ class PublicQrController extends Controller
 
                 $orderItemsToInsert[] = [
                     'menu_item_id' => $menuItem->id,
-                    'item_name' => $menuItem->name, // Frozen snapshot
+                    'item_name' => $menuItem->name,
                     'base_price' => $itemBasePrice,
                     'quantity' => $rawItem['quantity'],
                     'variant_name' => $variantName,
@@ -250,21 +328,18 @@ class PublicQrController extends Controller
                 ];
             }
 
-            // Calculate GST and Service Charge
             $taxRate = (float) $restaurant->tax_percentage;
             $taxAmount = round($subtotal * ($taxRate / 100), 2);
 
             $serviceChargeRate = (float) $restaurant->service_charge_percentage;
             $serviceCharge = round($subtotal * ($serviceChargeRate / 100), 2);
 
-            $totalAmount = $subtotal + $taxAmount + $serviceCharge;
-
-            // Generate order number
+            $totalAmount = round($subtotal + $taxAmount + $serviceCharge, 2);
             $orderNumber = 'TF-' . now()->format('ymd') . '-' . strtoupper(Str::random(5));
 
             $newOrder = Order::create([
                 'restaurant_id' => $restaurant->id,
-                'table_id' => $validated['table_id'],
+                'table_id' => $session->table_id,
                 'table_session_id' => $session->id,
                 'order_number' => $orderNumber,
                 'order_source' => 'customer_qr',
@@ -280,7 +355,6 @@ class PublicQrController extends Controller
                 'idempotency_key' => $validated['idempotency_key'],
             ]);
 
-            // Save items & addons
             foreach ($orderItemsToInsert as $oItem) {
                 $orderItem = OrderItem::create([
                     'order_id' => $newOrder->id,
@@ -304,7 +378,6 @@ class PublicQrController extends Controller
                 }
             }
 
-            // Create initial status history
             OrderStatusHistory::create([
                 'order_id' => $newOrder->id,
                 'previous_status' => null,
@@ -313,7 +386,6 @@ class PublicQrController extends Controller
                 'created_at' => now(),
             ]);
 
-            // Auto-create Kitchen Ticket
             KitchenTicket::create([
                 'restaurant_id' => $restaurant->id,
                 'order_id' => $newOrder->id,
@@ -321,7 +393,6 @@ class PublicQrController extends Controller
                 'status' => 'new',
             ]);
 
-            // Update session aggregates
             $session->increment('total_orders_count');
             $session->increment('total_amount', $totalAmount);
 
@@ -342,7 +413,7 @@ class PublicQrController extends Controller
      */
     public function trackOrder(string $orderNumber): JsonResponse
     {
-        $order = Order::with(['items.addons', 'table', 'statusHistory', 'restaurant'])
+        $order = Order::with(['items.addons', 'table', 'statusHistory', 'restaurant', 'session'])
             ->where('order_number', $orderNumber)
             ->first();
 
@@ -356,30 +427,39 @@ class PublicQrController extends Controller
     }
 
     /**
-     * Table session active orders
+     * Table session active orders & consolidated bill summary
      */
     public function getSessionOrders(string $sessionCode): JsonResponse
     {
-        $session = TableSession::where('session_code', $sessionCode)->firstOrFail();
-        $orders = Order::with(['items.addons', 'table'])
+        $session = TableSession::with('table')->where('session_code', $sessionCode)->firstOrFail();
+        $orders = Order::with(['items.addons', 'table', 'payments'])
             ->where('table_session_id', $session->id)
             ->orderBy('created_at', 'desc')
             ->get();
 
+        $activeOrders = $orders->where('fulfillment_status', '!=', 'cancelled');
+        $totalPayable = (float) $activeOrders->sum('total_amount');
+        $totalPaid = (float) $activeOrders->sum(fn ($o) => $o->payments->where('status', 'completed')->sum('amount'));
+
         return response()->json([
             'session' => $session,
             'orders' => $orders,
+            'bill_summary' => [
+                'total_payable' => round($totalPayable, 2),
+                'total_paid' => round($totalPaid, 2),
+                'balance_due' => max(0, round($totalPayable - $totalPaid, 2)),
+            ],
         ]);
     }
 
     /**
-     * Customer waiter call request
+     * Customer waiter call request (Session-verified)
      */
     public function submitWaiterRequest(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'table_id' => 'required|exists:restaurant_tables,id',
             'session_code' => 'required|string',
+            'table_id' => 'nullable|integer',
             'request_type' => 'required|in:call_waiter,request_water,request_bill,general_assistance',
             'notes' => 'nullable|string|max:200',
         ]);
@@ -388,8 +468,11 @@ class PublicQrController extends Controller
             ->where('status', 'active')
             ->firstOrFail();
 
-        // Rate limit: Check if a pending request was submitted within the last 30 seconds
-        $recentPending = WaiterRequest::where('table_id', $validated['table_id'])
+        if (isset($validated['table_id']) && (int) $validated['table_id'] !== (int) $session->table_id) {
+            return response()->json(['message' => 'Table mismatch for this dining session.'], 403);
+        }
+
+        $recentPending = WaiterRequest::where('table_id', $session->table_id)
             ->where('request_type', $validated['request_type'])
             ->where('status', 'pending')
             ->where('created_at', '>=', now()->subSeconds(30))
@@ -404,7 +487,7 @@ class PublicQrController extends Controller
 
         $waiterRequest = WaiterRequest::create([
             'restaurant_id' => $session->restaurant_id,
-            'table_id' => $validated['table_id'],
+            'table_id' => $session->table_id,
             'table_session_id' => $session->id,
             'request_type' => $validated['request_type'],
             'status' => 'pending',

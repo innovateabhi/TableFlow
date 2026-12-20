@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ShoppingBag,
   IndianRupee,
@@ -14,32 +15,25 @@ import api from '../../services/api';
 import { Card } from '../../components/common/Card';
 import { formatCurrency, formatDateTime, getOrderStatusBadge } from '../../utils/format';
 import { Link } from 'react-router-dom';
+import { useAuthStore } from '../../stores/authStore';
 
 export const DashboardPage: React.FC = () => {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { activeRestaurant } = useAuthStore();
 
-  const fetchDashboard = async () => {
-    try {
+  const { data, isLoading } = useQuery({
+    queryKey: ['dashboard', activeRestaurant?.id],
+    queryFn: async () => {
       const res = await api.get('/dashboard');
-      setData(res.data);
-    } catch {
-      // handled
-    } finally {
-      setLoading(false);
-    }
-  };
+      return res.data;
+    },
+    refetchInterval: 15000,
+    refetchIntervalInBackground: false,
+  });
 
-  useEffect(() => {
-    fetchDashboard();
-    const interval = setInterval(fetchDashboard, 15000);
-    return () => clearInterval(interval);
-  }, []);
-
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="py-20 text-center">
-        <div className="w-10 h-10 border-3 border-forest border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <div className="w-9 h-9 border-2 border-forest dark:border-sage border-t-transparent rounded-full animate-spin mx-auto mb-3" />
         <p className="text-xs text-subtext font-semibold">Loading restaurant metrics...</p>
       </div>
     );
@@ -66,10 +60,10 @@ export const DashboardPage: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-sm text-white">
-                30-Day Free Trial Active ({subscription.trial_days_remaining} Days Remaining)
+                14-Day Free Trial Active ({subscription.trial_days_remaining} Days Remaining)
               </h3>
               <p className="text-xs text-gray-300 mt-0.5">
-                Enjoy full table ordering, kitchen KDS, and digital menus. Annual renewal is just ₹3,999 + 18% GST.
+                {subscription.plan_name} trial access enabled. Choose Starter, Professional, or Business anytime in Subscription.
               </p>
             </div>
           </div>

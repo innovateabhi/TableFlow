@@ -38,58 +38,82 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Create SaaS Subscription Plans
-        $planQr = Plan::create([
-            'code' => 'tableflow_qr',
-            'name' => 'TableFlow QR',
-            'description' => 'Complete digital QR menu, table ordering, kitchen display, and live operations suite.',
-            'annual_price' => 3999.00,
-            'first_year_package_price' => 5499.00,
+        // 1. Create Approved SaaS Subscription Plans (Starter, Professional, Business)
+        $planStarter = Plan::create([
+            'code' => 'starter',
+            'name' => 'Starter',
+            'description' => 'Essential QR menu, table ordering, and kitchen display for single-outlet cafés and restaurants.',
+            'annual_price' => 4999.00,
+            'first_year_package_price' => 6499.00,
             'onboarding_fee' => 1500.00,
             'gst_rate' => 18.00,
+            'max_outlets' => 1,
+            'max_tables' => 10,
+            'max_staff' => 3,
+            'is_recommended' => false,
+            'sort_order' => 1,
             'features' => [
-                'Unlimited digital menus & categories',
-                'Dynamic high-res QR codes & print layouts',
-                'Mobile-first customer ordering (No app download required)',
-                'Real-time Kitchen Display System (KDS)',
-                'Waiter assistance call board',
-                'Daily sales & hourly item analytics',
-                'Multi-role staff permissions',
-                'Configurable restaurant GST & service charges',
+                '1 restaurant outlet',
+                'Up to 10 active tables',
+                'Up to 3 staff accounts (excluding owner)',
+                'Unlimited food orders',
+                'Digital QR menu & category management',
+                'Customer table ordering',
+                'Kitchen portal (KDS) & Waiter functionality',
+                'Basic billing & reports',
+                'Standard support',
             ],
             'is_active' => true,
         ]);
 
-        $planPos = Plan::create([
-            'code' => 'tableflow_pos',
-            'name' => 'TableFlow POS (Future)',
-            'description' => 'Advanced cloud-based point of sale with thermal printing and inventory control.',
-            'annual_price' => 8999.00,
-            'first_year_package_price' => 10999.00,
+        $planPro = Plan::create([
+            'code' => 'professional',
+            'name' => 'Professional',
+            'description' => 'Complete operations suite for growing dining establishments with higher table and staff capacity.',
+            'annual_price' => 7999.00,
+            'first_year_package_price' => 9999.00,
             'onboarding_fee' => 2000.00,
             'gst_rate' => 18.00,
+            'max_outlets' => 1,
+            'max_tables' => 30,
+            'max_staff' => 10,
+            'is_recommended' => true,
+            'sort_order' => 2,
             'features' => [
-                'Full POS Counter Billing & KOT routing',
-                'Thermal printer integrations',
-                'Inventory & ingredient tracking',
-                'Advanced tax & discount engines',
+                '1 restaurant outlet',
+                'Up to 30 active tables',
+                'Up to 10 staff accounts',
+                'Unlimited food orders',
+                'Everything included in Starter',
+                'Advanced POS & billing (roadmap)',
+                'Inventory management (roadmap)',
+                'Discounts & offers (roadmap)',
+                'Advanced reporting & priority support',
             ],
             'is_active' => true,
         ]);
 
-        $planCombo = Plan::create([
-            'code' => 'tableflow_qr_pos',
-            'name' => 'TableFlow QR + POS Bundle (Future)',
-            'description' => 'Ultimate all-in-one dining room automation and billing command centre.',
-            'annual_price' => 11499.00,
-            'first_year_package_price' => 13999.00,
-            'onboarding_fee' => 2500.00,
+        $planBusiness = Plan::create([
+            'code' => 'business',
+            'name' => 'Business',
+            'description' => 'Multi-outlet hospitality command centre with unlimited tables and centralised operations.',
+            'annual_price' => 11999.00,
+            'first_year_package_price' => 14999.00,
+            'onboarding_fee' => 3000.00,
             'gst_rate' => 18.00,
+            'max_outlets' => 3,
+            'max_tables' => null,
+            'max_staff' => 30,
+            'is_recommended' => false,
+            'sort_order' => 3,
             'features' => [
-                'All TableFlow QR capabilities',
-                'All TableFlow POS capabilities',
-                'Seamless dine-in to cashier settlement sync',
-                'Dedicated onboarding account manager',
+                'Up to 3 restaurant outlets',
+                'Unlimited active tables',
+                'Up to 30 staff accounts across subscription',
+                'Unlimited food orders',
+                'Everything included in Professional',
+                'Multi-outlet management & centralised reporting (roadmap)',
+                'Custom branding & priority technical support',
             ],
             'is_active' => true,
         ]);
@@ -169,7 +193,7 @@ class DatabaseSeeder extends Seeder
             'pincode' => '122002',
             'logo_url' => 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=200&h=200&q=80',
             'cover_url' => 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&h=400&q=80',
-            'brand_color' => '#203829',
+            'brand_color' => '#34483B',
             'currency' => 'INR',
             'timezone' => 'Asia/Kolkata',
             'opening_hours' => [
@@ -185,7 +209,8 @@ class DatabaseSeeder extends Seeder
             'service_charge_percentage' => 0.00,
             'is_order_acceptance_active' => true,
             'status' => 'trial',
-            'trial_ends_at' => now()->addDays(28),
+            'trial_ends_at' => now()->addDays(12),
+            'onboarding_completed_at' => now()->subDays(2),
         ]);
 
         // Attach Users to Restaurant with Roles
@@ -195,15 +220,15 @@ class DatabaseSeeder extends Seeder
         RestaurantUser::create(['restaurant_id' => $restaurant->id, 'user_id' => $waiter->id, 'role' => 'waiter', 'status' => 'active']);
         RestaurantUser::create(['restaurant_id' => $restaurant->id, 'user_id' => $kitchen->id, 'role' => 'kitchen', 'status' => 'active']);
 
-        // 5. Active Trial Subscription for The Olive Bistro
+        // 5. Active 14-Day Trial Subscription (Professional tier) for The Olive Bistro
         $sub = Subscription::create([
             'restaurant_id' => $restaurant->id,
-            'plan_id' => $planQr->id,
+            'plan_id' => $planPro->id,
             'status' => 'trial',
             'trial_starts_at' => now()->subDays(2),
-            'trial_ends_at' => now()->addDays(28),
+            'trial_ends_at' => now()->addDays(12),
             'current_period_start' => now()->subDays(2),
-            'current_period_end' => now()->addDays(28),
+            'current_period_end' => now()->addDays(12),
         ]);
 
         // 6. Areas and Tables

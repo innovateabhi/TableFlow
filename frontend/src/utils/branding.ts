@@ -1,7 +1,7 @@
 /**
- * Dynamic Browser Branding Utility for TableFlow QR
- * Updates the document title and dynamically replaces the browser favicon
- * with the restaurant's logo when logged in or viewing a customer menu.
+ * Dynamic Browser Branding Utility for TableFlow
+ * Updates the document title and dynamically sets the browser favicon
+ * to the restaurant's logo when logged in or viewing a customer menu.
  */
 
 export interface BrandingOptions {
@@ -11,8 +11,7 @@ export interface BrandingOptions {
 }
 
 export function updateBrowserBranding(options: BrandingOptions): void {
-  // 1. Update Document Title
-  const brandSuffix = 'TableFlow QR';
+  const brandSuffix = 'TableFlow';
 
   if (options.restaurantName && options.pageTitle) {
     document.title = `${options.restaurantName} — ${options.pageTitle} | ${brandSuffix}`;
@@ -21,22 +20,21 @@ export function updateBrowserBranding(options: BrandingOptions): void {
   } else if (options.pageTitle) {
     document.title = `${options.pageTitle} | ${brandSuffix}`;
   } else {
-    document.title = 'TableFlow QR — Engineering Beyond Boundaries | Softrenix Technologies';
+    document.title = 'TableFlow — By Softrenix Technologies';
   }
 
-  // 2. Update Browser Favicon dynamically
+  let favicon = document.querySelector<HTMLLinkElement>("link[rel*='icon']");
+  if (!favicon) {
+    favicon = document.createElement('link');
+    favicon.rel = 'icon';
+    document.head.appendChild(favicon);
+  }
+
   if (options.logoUrl) {
-    try {
-      let favicon = document.querySelector<HTMLLinkElement>("link[rel*='icon']");
-      if (!favicon) {
-        favicon = document.createElement('link');
-        favicon.rel = 'icon';
-        document.head.appendChild(favicon);
-      }
-      favicon.href = options.logoUrl;
-      favicon.type = 'image/png';
-    } catch (e) {
-      console.warn('Unable to set dynamic favicon:', e);
-    }
+    favicon.href = options.logoUrl;
+    favicon.type = 'image/png';
+  } else {
+    favicon.href = '/favicon.svg';
+    favicon.type = 'image/svg+xml';
   }
 }

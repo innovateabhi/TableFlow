@@ -18,6 +18,7 @@ interface AuthState {
   restaurants: RestaurantItem[];
   isLoading: boolean;
   setAuth: (data: { token: string; user: User; role: string; active_restaurant?: Restaurant; restaurants?: RestaurantItem[] }) => void;
+  setUser: (user: User) => void;
   setActiveRestaurant: (restaurant: Restaurant) => void;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
@@ -32,12 +33,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isLoading: true,
 
   setAuth: (data) => {
-    localStorage.setItem('tableflow_token', data.token);
+    if (data.token) {
+      localStorage.setItem('tableflow_token', data.token);
+    }
     if (data.active_restaurant) {
       localStorage.setItem('tableflow_active_restaurant_id', String(data.active_restaurant.id));
     }
     set({
-      token: data.token,
+      token: data.token || get().token || 'session',
       user: data.user,
       role: data.role,
       activeRestaurant: data.active_restaurant || null,
@@ -46,6 +49,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
+  setUser: (user) => set({ user }),
+
   setActiveRestaurant: (restaurant) => {
     localStorage.setItem('tableflow_active_restaurant_id', String(restaurant.id));
     set({ activeRestaurant: restaurant });
@@ -53,9 +58,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     try {
-      if (get().token) {
-        await api.post('/auth/logout');
-      }
+      await api.post('/auth/logout');
     } catch {
       // ignore
     } finally {

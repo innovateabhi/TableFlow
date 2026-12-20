@@ -41,13 +41,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const grandTotal = getTotalAmount(taxRate, serviceRate);
 
   const handlePlaceOrder = async () => {
-    if (items.length === 0) return;
+    if (items.length === 0 || isSubmitting) return;
 
     try {
       setIsSubmitting(true);
       setSubmitError(null);
 
-      // Generate unpredictable UUID v4-like idempotency key
       const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
       const payload = {
@@ -82,13 +81,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/50 transition-opacity" onClick={onClose} />
+    <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true" aria-label="Order Cart">
+      <div className="fixed inset-0 bg-black/55 transition-opacity" onClick={onClose} />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white shadow-elevated flex flex-col">
-          {/* Header */}
+      <div className="fixed inset-y-0 right-0 max-w-full flex pl-8">
+        <div className="w-screen max-w-md bg-surface shadow-elevated flex flex-col border-l border-border">
           <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-canvas">
             <div>
               <h2 className="text-base font-bold text-heading">Your Table Order</h2>
@@ -97,75 +94,81 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-lg text-subtext hover:text-heading transition-colors"
+              aria-label="Close cart"
+              className="p-1.5 rounded-lg text-subtext hover:text-heading transition-colors"
             >
               <X size={20} />
             </button>
           </div>
 
-          {/* Cart items list */}
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {submitError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-status-error">
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-medium text-status-error">
                 {submitError}
               </div>
             )}
 
             {items.length === 0 ? (
               <div className="py-16 text-center text-subtext">
-                <p className="text-sm font-semibold">Your cart is empty</p>
-                <p className="text-xs mt-1">Select delicious dishes from the menu to get started.</p>
+                <p className="text-sm font-semibold text-heading">Your cart is empty</p>
+                <p className="text-xs mt-1">Select dishes from the menu to get started.</p>
               </div>
             ) : (
               items.map((item) => (
                 <div
                   key={item.cartItemId}
-                  className="bg-white rounded-xl border border-border p-3 flex justify-between gap-3 shadow-xs"
+                  className="bg-canvas rounded-xl border border-border p-3 flex justify-between gap-3"
                 >
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <h4 className="text-xs font-bold text-heading">{item.menuItem.name}</h4>
                     {item.variant && (
-                      <span className="text-[10px] text-subtext block">
+                      <span className="text-[11px] text-subtext block">
                         Portion: {item.variant.name}
                       </span>
                     )}
                     {item.addons.length > 0 && (
-                      <span className="text-[10px] text-terracotta block">
+                      <span className="text-[11px] text-terracotta block">
                         + {item.addons.map((a) => a.name).join(', ')}
                       </span>
                     )}
                     {item.notes && (
-                      <span className="text-[10px] text-subtext italic block">
+                      <span className="text-[11px] text-subtext italic block">
                         "{item.notes}"
                       </span>
                     )}
-                    <span className="text-xs font-bold text-forest mt-1 block">
+                    <span className="text-xs font-bold text-forest dark:text-sage mt-1 block tabular-nums">
                       {formatCurrency(item.calculatedPrice * item.quantity)}
                     </span>
                   </div>
 
-                  {/* Quantity Stepper */}
                   <div className="flex flex-col items-end justify-between">
                     <button
+                      type="button"
                       onClick={() => removeItem(item.cartItemId)}
+                      aria-label={`Remove ${item.menuItem.name}`}
                       className="text-subtext hover:text-status-error p-1 transition-colors"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
-                    <div className="flex items-center border border-border rounded-lg bg-canvas">
+                    <div className="flex items-center border border-border rounded-lg bg-surface">
                       <button
+                        type="button"
                         onClick={() => updateQuantity(item.cartItemId, -1)}
-                        className="px-2 py-1 text-subtext hover:text-heading"
+                        aria-label="Decrease quantity"
+                        className="px-2.5 py-1.5 text-subtext hover:text-heading"
                       >
-                        <Minus size={11} />
+                        <Minus size={12} />
                       </button>
-                      <span className="px-2 text-xs font-bold">{item.quantity}</span>
+                      <span className="px-2 text-xs font-bold text-heading tabular-nums">{item.quantity}</span>
                       <button
+                        type="button"
                         onClick={() => updateQuantity(item.cartItemId, 1)}
-                        className="px-2 py-1 text-subtext hover:text-heading"
+                        aria-label="Increase quantity"
+                        className="px-2.5 py-1.5 text-subtext hover:text-heading"
                       >
-                        <Plus size={11} />
+                        <Plus size={12} />
                       </button>
                     </div>
                   </div>
@@ -174,67 +177,81 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             )}
 
             {items.length > 0 && (
-              <div className="pt-2 border-t border-border space-y-3">
-                <input
-                  type="text"
-                  placeholder="Your Name (Optional)"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest"
-                />
-                <input
-                  type="tel"
-                  placeholder="Mobile Number (Optional)"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest"
-                />
-                <textarea
-                  rows={2}
-                  placeholder="Add kitchen note for entire order..."
-                  value={orderNotes}
-                  onChange={(e) => setOrderNotes(e.target.value)}
-                  className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest"
-                />
+              <div className="pt-3 border-t border-border space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-semibold text-subtext block mb-1">
+                      Your Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Guest name"
+                      className="w-full h-9 px-2.5 text-xs bg-canvas border border-border rounded-lg text-heading"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-subtext block mb-1">
+                      Phone (Optional)
+                    </label>
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="+91 ..."
+                      className="w-full h-9 px-2.5 text-xs bg-canvas border border-border rounded-lg text-heading"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-semibold text-subtext block mb-1">
+                    Order Notes (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={orderNotes}
+                    onChange={(e) => setOrderNotes(e.target.value)}
+                    placeholder="e.g. Serve starters together"
+                    className="w-full h-9 px-2.5 text-xs bg-canvas border border-border rounded-lg text-heading"
+                  />
+                </div>
               </div>
             )}
           </div>
 
-          {/* Pricing Summary & Checkout Button */}
           {items.length > 0 && (
-            <div className="p-5 border-t border-border bg-canvas/60 space-y-2">
-              <div className="flex items-center justify-between text-xs text-subtext">
-                <span>Subtotal</span>
-                <span className="font-semibold text-heading">{formatCurrency(subtotal)}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-subtext">
-                <span>GST ({taxRate}%)</span>
-                <span>{formatCurrency(tax)}</span>
-              </div>
-              {serviceRate > 0 && (
-                <div className="flex items-center justify-between text-xs text-subtext">
-                  <span>Service Charge ({serviceRate}%)</span>
-                  <span>{formatCurrency(service)}</span>
+            <div className="p-5 border-t border-border bg-canvas space-y-3">
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between text-subtext">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums text-heading">{formatCurrency(subtotal)}</span>
                 </div>
-              )}
-              <div className="flex items-center justify-between text-sm font-bold text-heading pt-2 border-t border-border">
-                <span>Total Amount</span>
-                <span className="text-terracotta">{formatCurrency(grandTotal)}</span>
+                <div className="flex justify-between text-subtext">
+                  <span>Taxes ({taxRate}%)</span>
+                  <span className="tabular-nums text-heading">{formatCurrency(tax)}</span>
+                </div>
+                {serviceRate > 0 && (
+                  <div className="flex justify-between text-subtext">
+                    <span>Service Charge ({serviceRate}%)</span>
+                    <span className="tabular-nums text-heading">{formatCurrency(service)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-bold text-heading pt-2 border-t border-border">
+                  <span>Total Payable</span>
+                  <span className="tabular-nums text-forest dark:text-sage">{formatCurrency(grandTotal)}</span>
+                </div>
               </div>
 
               <button
+                type="button"
                 disabled={isSubmitting}
                 onClick={handlePlaceOrder}
-                className="w-full mt-3 py-3 px-4 bg-terracotta hover:bg-terracotta-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full h-11 bg-terracotta hover:bg-terracotta-hover text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? (
-                  <span>Sending to Kitchen...</span>
-                ) : (
-                  <>
-                    <span>Confirm & Send Order to Kitchen</span>
-                    <ArrowRight size={15} />
-                  </>
-                )}
+                <span>{isSubmitting ? 'Placing Order...' : 'Place Table Order'}</span>
+                <ArrowRight size={16} />
               </button>
             </div>
           )}

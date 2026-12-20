@@ -9,11 +9,21 @@ export const api = axios.create({
     'Accept': 'application/json',
   },
   withCredentials: true,
+  withXSRFToken: true,
 });
+
+export async function ensureCsrfCookie(): Promise<void> {
+  const rootUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+  try {
+    await axios.get(`${rootUrl}/sanctum/csrf-cookie`, { withCredentials: true });
+  } catch {
+    // Fallback gracefully if cross-origin cookie is blocked in local dev
+  }
+}
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('tableflow_token');
-  if (token) {
+  if (token && token !== 'session') {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
@@ -29,7 +39,6 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Clear token only if on backoffice routes
       if (!window.location.pathname.startsWith('/q/') && !window.location.pathname.startsWith('/r/')) {
         localStorage.removeItem('tableflow_token');
       }

@@ -10,7 +10,9 @@ use App\Models\MenuItem;
 use App\Models\MenuVariant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class MenuController extends Controller
 {
@@ -61,6 +63,8 @@ class MenuController extends Controller
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
+        Cache::forget("public_menu_{$restaurant->id}");
+
         return response()->json([
             'message' => 'Category created successfully.',
             'category' => $category,
@@ -84,6 +88,7 @@ class MenuController extends Controller
         ]);
 
         $category->update($validated);
+        Cache::forget("public_menu_{$restaurant->id}");
 
         return response()->json([
             'message' => 'Category updated successfully.',
@@ -99,6 +104,7 @@ class MenuController extends Controller
         $restaurant = $request->attributes->get('restaurant');
         $category = MenuCategory::where('restaurant_id', $restaurant->id)->findOrFail($id);
         $category->delete();
+        Cache::forget("public_menu_{$restaurant->id}");
 
         return response()->json(['message' => 'Category deleted successfully.']);
     }
@@ -111,21 +117,27 @@ class MenuController extends Controller
         $restaurant = $request->attributes->get('restaurant');
 
         $validated = $request->validate([
-            'category_id' => 'required|exists:menu_categories,id',
+            'category_id' => [
+                'required',
+                Rule::exists('menu_categories', 'id')->where('restaurant_id', $restaurant->id)->whereNull('deleted_at'),
+            ],
             'name' => 'required|string|max:191',
             'description' => 'nullable|string|max:1000',
             'base_price' => 'required|numeric|min:0',
-            'image_url' => 'nullable|string|max:255',
+            'image_url' => 'nullable|string|max:500',
             'food_type' => 'required|in:veg,non_veg,egg',
             'is_available' => 'nullable|boolean',
             'prep_time_minutes' => 'nullable|integer|min:1',
             'spice_level' => 'nullable|integer|min:1|max:3',
+            'allergen_info' => 'nullable|string|max:255',
             'is_featured' => 'nullable|boolean',
             'variants' => 'nullable|array',
             'variants.*.name' => 'required|string|max:100',
             'variants.*.price_modifier' => 'required|numeric',
             'addon_group_ids' => 'nullable|array',
-            'addon_group_ids.*' => 'exists:menu_addon_groups,id',
+            'addon_group_ids.*' => [
+                Rule::exists('menu_addon_groups', 'id')->where('restaurant_id', $restaurant->id),
+            ],
         ]);
 
         $item = DB::transaction(function () use ($validated, $restaurant) {
@@ -140,6 +152,7 @@ class MenuController extends Controller
                 'is_available' => $validated['is_available'] ?? true,
                 'prep_time_minutes' => $validated['prep_time_minutes'] ?? 15,
                 'spice_level' => $validated['spice_level'] ?? 1,
+                'allergen_info' => $validated['allergen_info'] ?? null,
                 'is_featured' => $validated['is_featured'] ?? false,
             ]);
 
@@ -177,18 +190,26 @@ class MenuController extends Controller
         $item = MenuItem::where('restaurant_id', $restaurant->id)->findOrFail($id);
 
         $validated = $request->validate([
-            'category_id' => 'sometimes|required|exists:menu_categories,id',
+            'category_id' => [
+                'sometimes',
+                'required',
+                Rule::exists('menu_categories', 'id')->where('restaurant_id', $restaurant->id)->whereNull('deleted_at'),
+            ],
             'name' => 'sometimes|required|string|max:191',
             'description' => 'nullable|string|max:1000',
             'base_price' => 'sometimes|required|numeric|min:0',
-            'image_url' => 'nullable|string|max:255',
+            'image_url' => 'nullable|string|max:500',
             'food_type' => 'sometimes|required|in:veg,non_veg,egg',
             'is_available' => 'nullable|boolean',
             'prep_time_minutes' => 'nullable|integer|min:1',
             'spice_level' => 'nullable|integer|min:1|max:3',
+            'allergen_info' => 'nullable|string|max:255',
             'is_featured' => 'nullable|boolean',
             'variants' => 'nullable|array',
             'addon_group_ids' => 'nullable|array',
+            'addon_group_ids.*' => [
+                Rule::exists('menu_addon_groups', 'id')->where('restaurant_id', $restaurant->id),
+            ],
         ]);
 
         DB::transaction(function () use ($item, $validated) {
@@ -211,6 +232,7 @@ class MenuController extends Controller
         });
 
         $item->load(['variants', 'addonGroups.addons']);
+        Cache::forget("public_menu_{$restaurant->id}");
 
         return response()->json([
             'message' => 'Menu item updated successfully.',
@@ -226,6 +248,7 @@ class MenuController extends Controller
         $restaurant = $request->attributes->get('restaurant');
         $item = MenuItem::where('restaurant_id', $restaurant->id)->findOrFail($id);
         $item->delete();
+        Cache::forget("public_menu_{$restaurant->id}");
 
         return response()->json(['message' => 'Menu item deleted successfully.']);
     }
@@ -238,6 +261,7 @@ class MenuController extends Controller
         $restaurant = $request->attributes->get('restaurant');
         $item = MenuItem::where('restaurant_id', $restaurant->id)->findOrFail($id);
         $item->update(['is_available' => !$item->is_available]);
+        Cache::forget("public_menu_{$restaurant->id}");
 
         return response()->json([
             'message' => "Item '{$item->name}' is now " . ($item->is_available ? 'available' : 'marked sold out'),

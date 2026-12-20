@@ -4,14 +4,18 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Restaurant extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'name',
         'slug',
+        'restaurant_type',
+        'cuisine_type',
+        'description',
         'owner_id',
         'email',
         'phone',
@@ -30,6 +34,7 @@ class Restaurant extends Model
         'is_order_acceptance_active',
         'status',
         'trial_ends_at',
+        'onboarding_completed_at',
     ];
 
     protected $casts = [
@@ -38,6 +43,7 @@ class Restaurant extends Model
         'service_charge_percentage' => 'float',
         'is_order_acceptance_active' => 'boolean',
         'trial_ends_at' => 'datetime',
+        'onboarding_completed_at' => 'datetime',
     ];
 
     public function owner()

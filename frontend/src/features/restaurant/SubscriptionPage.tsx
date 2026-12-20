@@ -1,99 +1,82 @@
 import React, { useEffect, useState } from 'react';
-import {
-  CreditCard,
-  Sparkles,
-  Check,
-  Download,
-  AlertCircle,
-  ArrowRight,
-  Copy,
-  QrCode,
-  CheckCircle2,
-  Building,
-} from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CreditCard, Check, ArrowRight, Copy, CheckCircle2, AlertCircle } from 'lucide-react';
 import QRCode from 'qrcode';
 import api from '../../services/api';
 import { Plan } from '../../types';
 import { Card } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
-import { formatCurrency, formatDateTime } from '../../utils/format';
-import { useAuthStore } from '../../stores/authStore';
+import { toast } from '../../components/common/Toast';
+import { formatCurrency } from '../../utils/format';
 
 export const SubscriptionPage: React.FC = () => {
-  const { activeRestaurant } = useAuthStore();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
 
-  // Payment Modal States
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [transactionRef, setTransactionRef] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  // QR Code & Copy UPI states
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>('');
   const [copiedUpi, setCopiedUpi] = useState(false);
 
-  const officialUpiId = 'softrenixtechnologies@upi';
-
-  // 1st Year Package calculations
-  const basePackagePrice = 5499.0;
-  const gstRate = 18;
-  const gstAmount = Math.round(basePackagePrice * 0.18 * 100) / 100; // 989.82
-  const totalPayableAmount = basePackagePrice + gstAmount; // 6488.82
-
-  const fetchSubscription = async () => {
-    try {
-      setLoading(true);
+  const { data, isLoading } = useQuery({
+    queryKey: ['subscription'],
+    queryFn: async () => {
       const res = await api.get('/subscription');
-      setData(res.data);
-    } catch {
-      // handled
-    } finally {
-      setLoading(false);
-    }
-  };
+      return res.data;
+    },
+  });
+
+  const plans: Plan[] = data?.plans || [];
+  const subscription = data?.subscription;
+  const invoices = data?.invoices || [];
+  const trialDaysRemaining: number = data?.trial_days_remaining || 0;
+  const isTrial = data?.restaurant_status === 'trial' || subscription?.status === 'trial';
+  const isExpired = data?.restaurant_status === 'expired' || subscription?.status === 'expired';
+  const isFirstYear = data?.is_first_year_eligible ?? true;
+  const upiId: string = data?.billing_config?.upi_id || '';
+  const merchantName: string = data?.billing_config?.upi_merchant_name || 'Softrenix Technologies';
+
+  const modalBasePrice = selectedPlan
+    ? isFirstYear
+      ? selectedPlan.first_year_package_price
+      : selectedPlan.annual_price
+    : 0;
+  const modalGstRate = selectedPlan?.gst_rate ?? 18;
+  const modalGstAmount = Math.round(modalBasePrice * (modalGstRate / 100) * 100) / 100;
+  const modalTotalPayable = Math.round((modalBasePrice + modalGstAmount) * 100) / 100;
 
   useEffect(() => {
-    fetchSubscription();
-  }, []);
-
-  // Generate UPI QR Code
-  useEffect(() => {
-    async function generateUpiQr() {
-      const upiUrl = `upi://pay?pa=${officialUpiId}&pn=Softrenix%20Technologies&am=${totalPayableAmount}&cu=INR&tn=TableFlow%20QR%201st%20Year%20Subscription`;
-      try {
-        const url = await QRCode.toDataURL(upiUrl, {
-          width: 320,
-          margin: 2,
-          color: {
-            dark: '#162B20',
-            light: '#FFFFFF',
-          },
-        });
-        setUpiQrDataUrl(url);
-      } catch (err) {
-        console.error('Failed to generate UPI QR:', err);
-      }
+    if (!selectedPlan || !upiId) {
+      setUpiQrDataUrl('');
+      return;
     }
-    generateUpiQr();
-  }, [totalPayableAmount]);
+    const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${modalTotalPayable}&cu=INR&tn=${encodeURIComponent(`TableFlow ${selectedPlan.name}`)}`;
+    QRCode.toDataURL(upiUrl, {
+      width: 280,
+      margin: 2,
+      color: { dark: '#233228', light: '#FFFFFF' },
+    })
+      .then((url) => setUpiQrDataUrl(url))
+      .catch(() => setUpiQrDataUrl(''));
+  }, [selectedPlan, upiId, merchantName, modalTotalPayable]);
 
   const handleOpenRenewModal = (plan: Plan) => {
     setSelectedPlan(plan);
-    setIsRenewModalOpen(true);
     setSuccessMsg(null);
+    setIsRenewModalOpen(true);
   };
 
   const handleCopyUpiId = async () => {
+    if (!upiId) return;
     try {
-      await navigator.clipboard.writeText(officialUpiId);
+      await navigator.clipboard.writeText(upiId);
       setCopiedUpi(true);
       setTimeout(() => setCopiedUpi(false), 2000);
     } catch {
-      prompt('Copy UPI ID:', officialUpiId);
+      toast.info(`UPI ID: ${upiId}`);
     }
   };
 
@@ -103,194 +86,179 @@ export const SubscriptionPage: React.FC = () => {
       setSubmitting(true);
       await api.post('/subscription/renew', {
         plan_id: selectedPlan.id,
-        is_first_year: true, // During free trial, locked to 1st year package
+        is_first_year: isFirstYear,
         payment_method: 'upi',
         transaction_reference: transactionRef.trim(),
         notes: notes.trim() || undefined,
       });
 
       setSuccessMsg(
-        'Payment submitted successfully! Softrenix operations desk will verify your UTR and activate your annual subscription.'
+        'Payment submitted for verification. Softrenix team will verify your reference and activate your subscription.'
       );
-      fetchSubscription();
+      queryClient.invalidateQueries({ queryKey: ['subscription'] });
       setTimeout(() => {
         setIsRenewModalOpen(false);
         setTransactionRef('');
         setNotes('');
-      }, 3000);
+      }, 2500);
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Payment submission failed');
+      toast.error(err.response?.data?.message || 'Payment submission failed.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const plans: Plan[] = data?.plans || [];
-  const subscription = data?.subscription;
-  const invoices = data?.invoices || [];
-  const trialDaysRemaining = data?.trial_days_remaining || 0;
-  const isTrial = data?.restaurant_status === 'trial' || subscription?.status === 'trial';
+  if (isLoading) {
+    return <div className="py-16 text-center text-xs text-subtext">Loading subscription details...</div>;
+  }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div>
-        <h1 className="text-xl font-bold text-heading">Subscription & Billing Management</h1>
+        <h1 className="text-xl font-bold text-heading">Subscription & Billing</h1>
         <p className="text-xs text-subtext mt-0.5">
-          Manage your TableFlow software license, trial period, transparent GST invoicing, and UPI renewals
+          Manage your TableFlow plan, 14-day free trial status, and GST tax invoices
         </p>
       </div>
 
-      {/* Trial Status Highlight Card */}
-      <div className="bg-forest text-white rounded-2xl p-6 shadow-card border border-forest-light flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-terracotta bg-terracotta-light px-3 py-0.5 rounded-full inline-block mb-2 shadow-xs">
-            Status: {isTrial ? '30-Day Free Trial Active' : 'Annual Software License Active'}
+      {/* Status Banner */}
+      <div
+        className={`rounded-xl p-6 border flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
+          isExpired
+            ? 'bg-rose-500/10 border-rose-500/30 text-heading'
+            : 'bg-[#233228] dark:bg-[#242B26] text-white border-border'
+        }`}
+      >
+        <div className="space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-terracotta text-white inline-block">
+            {isExpired
+              ? 'Subscription Expired'
+              : isTrial
+              ? `14-Day Free Trial • ${trialDaysRemaining} Day(s) Remaining`
+              : `${subscription?.plan?.name || 'Active'} Plan`}
           </span>
-          <h2 className="text-lg font-bold text-white">
-            {isTrial
-              ? `${trialDaysRemaining} Days Remaining in Your Free Restaurant Trial`
-              : 'Commercial License Active — All Features Enabled'}
+          <h2 className="text-lg font-bold pt-1">
+            {isExpired
+              ? 'Renew your subscription to restore new orders & menu edits'
+              : isTrial
+              ? 'Full Professional-tier trial access active'
+              : 'Annual software subscription active'}
           </h2>
-          <p className="text-xs text-gray-300 mt-1 max-w-xl leading-relaxed">
-            {isTrial
-              ? 'You are enjoying full access to digital menus, customer table ordering, real-time KDS, waiter calls, and daily analytics. Ready to lock in your 1st-year commercial package?'
-              : 'Your restaurant has an active commercial TableFlow QR software license. Thank you for partnering with Softrenix Technologies.'}
+          <p className={`text-xs max-w-xl ${isExpired ? 'text-subtext' : 'text-gray-300'}`}>
+            {isExpired
+              ? 'Existing dining sessions can still be settled in Billing. Select a plan below to reactivate full operations.'
+              : 'Your restaurant data, tables, and menu configuration are preserved automatically when you convert to an annual plan.'}
           </p>
         </div>
 
-        {plans.length > 0 && isTrial && (
+        {plans.length > 0 && (isTrial || isExpired) && (
           <button
-            onClick={() => handleOpenRenewModal(plans[0])}
-            className="px-5 py-2.5 bg-terracotta hover:bg-terracotta-hover text-white rounded-xl text-xs font-bold transition-all shadow-sm shrink-0 flex items-center gap-2"
+            type="button"
+            onClick={() => handleOpenRenewModal(plans.find((p) => p.is_recommended) || plans[0])}
+            className="px-5 py-2.5 bg-terracotta hover:bg-terracotta-hover text-white rounded-lg text-xs font-semibold shrink-0 flex items-center gap-2"
           >
-            <span>Activate 1-Year Package</span>
+            <span>Activate Annual Plan</span>
             <ArrowRight size={14} />
           </button>
         )}
       </div>
 
-      {/* Commercial SaaS Plans Section */}
-      <div>
-        <div className="mb-4">
-          <h3 className="text-sm font-bold text-heading">
-            {isTrial ? '1st Year Activation Package (INR)' : 'Commercial Software License (INR)'}
-          </h3>
-          <p className="text-xs text-subtext">
-            {isTrial
-              ? 'Transparent 1st-year package including full software license, onboarding setup, and print-ready QR standees'
-              : 'Commercial pricing engineered by Softrenix Technologies'}
-          </p>
-        </div>
+      {/* 3-Tier Plans Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {plans.map((p) => {
+          const basePrice = isFirstYear ? p.first_year_package_price : p.annual_price;
+          const gstAmt = Math.round(basePrice * (p.gst_rate / 100) * 100) / 100;
+          const totalAmt = Math.round((basePrice + gstAmt) * 100) / 100;
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {plans.map((p) => {
-            const isFeatured = p.code === 'tableflow_qr';
+          return (
+            <Card
+              key={p.id}
+              className={`flex flex-col justify-between relative ${
+                p.is_recommended ? 'border-2 border-forest dark:border-sage' : ''
+              }`}
+            >
+              {p.is_recommended && (
+                <span className="absolute -top-3 right-4 bg-forest text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                  Recommended
+                </span>
+              )}
 
-            // Exact calculation for 1st year package:
-            const cardBasePrice = isTrial ? p.first_year_package_price : p.annual_price;
-            const cardGst = Math.round(cardBasePrice * 0.18 * 100) / 100;
-            const cardTotal = cardBasePrice + cardGst;
+              <div>
+                <h3 className="text-base font-bold text-heading">{p.name}</h3>
+                <p className="text-xs text-subtext mt-1">{p.description}</p>
 
-            return (
-              <Card
-                key={p.id}
-                className={`flex flex-col justify-between relative ${
-                  isFeatured ? 'border-2 border-forest ring-2 ring-forest/10' : ''
-                }`}
-              >
-                {isFeatured && (
-                  <span className="absolute -top-3 right-4 bg-forest text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs">
-                    {isTrial ? 'Recommended 1st-Year Plan' : 'Current Active Plan'}
-                  </span>
-                )}
-
-                <div>
-                  <h4 className="text-base font-bold text-heading">{p.name}</h4>
-                  <p className="text-xs text-subtext mt-1">{p.description}</p>
-
-                  {/* Pricing Box: Under trial, ONLY show the 1st year package (no renewal price) */}
-                  <div className="my-4 p-3.5 rounded-xl bg-canvas border border-border space-y-1">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-2xl font-black text-heading">
-                        {formatCurrency(cardBasePrice)}
-                      </span>
-                      <span className="text-xs font-semibold text-subtext">+ 18% GST</span>
-                    </div>
-
-                    {isTrial ? (
-                      /* STRICT REQUIREMENT: Only show 1st yr package when under free trial */
-                      <div className="pt-1 border-t border-border/80">
-                        <span className="text-[11px] font-bold text-forest block">
-                          1st Year Package (Annual Software + Setup & Onboarding)
-                        </span>
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-heading mt-1">
-                          <span>Total with 18% GST:</span>
-                          <span className="text-terracotta font-bold text-xs">
-                            {formatCurrency(cardTotal)}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      /* If already subscribed, show renewal price */
-                      <div className="pt-1 border-t border-border/80">
-                        <span className="text-[11px] text-subtext block">
-                          Annual Renewal Rate: ₹{p.annual_price} + 18% GST
-                        </span>
-                      </div>
-                    )}
+                <div className="my-4 p-3.5 rounded-xl bg-canvas border border-border space-y-1 text-xs">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-2xl font-bold text-heading tabular-nums">
+                      {formatCurrency(basePrice)}
+                    </span>
+                    <span className="text-subtext">+ {p.gst_rate}% GST</span>
                   </div>
-
-                  {/* Features list */}
-                  <ul className="space-y-2 text-xs text-heading mb-6">
-                    {p.features?.map((f: string, idx: number) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <Check size={14} className="text-status-success shrink-0 mt-0.5" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {isFirstYear ? (
+                    <div className="text-[11px] text-subtext space-y-0.5 pt-1 border-t border-border">
+                      <div>
+                        Setup {formatCurrency(p.onboarding_fee)} + Annual {formatCurrency(p.annual_price)}
+                      </div>
+                      <div className="font-semibold text-heading tabular-nums">
+                        Total Payable: {formatCurrency(totalAmt)} • Renewal: {formatCurrency(p.annual_price)} + GST/yr
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-heading font-semibold pt-1 border-t border-border tabular-nums">
+                      Annual Renewal Total: {formatCurrency(totalAmt)}
+                    </div>
+                  )}
                 </div>
 
-                <button
-                  onClick={() => handleOpenRenewModal(p)}
-                  className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 ${
-                    isFeatured
-                      ? 'bg-terracotta hover:bg-terracotta-hover text-white'
-                      : 'bg-white border border-border text-heading hover:bg-canvas'
-                  }`}
-                >
-                  <span>{isTrial ? 'Pay & Activate 1st Year' : `Renew ${p.name}`}</span>
-                  <ArrowRight size={13} />
-                </button>
-              </Card>
-            );
-          })}
-        </div>
+                <ul className="space-y-2 text-xs text-heading mb-6">
+                  {p.features?.map((f: string, idx: number) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <Check size={14} className="text-status-success shrink-0 mt-0.5" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleOpenRenewModal(p)}
+                className={`w-full py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  p.is_recommended
+                    ? 'bg-terracotta hover:bg-terracotta-hover text-white'
+                    : 'bg-surface border border-border text-heading hover:bg-surface-secondary'
+                }`}
+              >
+                <span>{isFirstYear ? `Select ${p.name} (1st Year)` : `Renew ${p.name}`}</span>
+                <ArrowRight size={13} />
+              </button>
+            </Card>
+          );
+        })}
       </div>
 
-      {/* Official Tax Invoices */}
+      {/* Invoices */}
       <Card>
         <h3 className="text-sm font-bold text-heading mb-1">GST Tax Invoices</h3>
         <p className="text-xs text-subtext mb-4">
-          Official Softrenix Technologies invoices with GST breakdown for corporate tax filing
+          Softrenix Technologies software subscription invoices (separate from restaurant customer bills)
         </p>
 
         {invoices.length === 0 ? (
           <div className="py-8 text-center text-xs text-subtext">
-            <CreditCard size={28} className="mx-auto opacity-30 mb-2" />
-            <p>No billing invoices generated yet. Invoices appear automatically upon subscription activation.</p>
+            <CreditCard size={26} className="mx-auto opacity-40 mb-2" />
+            <p>No subscription invoices generated yet.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-border text-subtext uppercase font-semibold text-[10px]">
+                <tr className="border-b border-border text-subtext uppercase text-[10px]">
                   <th className="pb-2">Invoice #</th>
                   <th className="pb-2">Date</th>
                   <th className="pb-2">Subtotal</th>
-                  <th className="pb-2">GST (18%)</th>
-                  <th className="pb-2">Total Amount</th>
+                  <th className="pb-2">GST ({invoices[0]?.gst_rate || 18}%)</th>
+                  <th className="pb-2">Total</th>
                   <th className="pb-2">Status</th>
                 </tr>
               </thead>
@@ -299,11 +267,11 @@ export const SubscriptionPage: React.FC = () => {
                   <tr key={inv.id}>
                     <td className="py-2.5 font-bold text-heading">{inv.invoice_number}</td>
                     <td className="py-2.5 text-subtext">{inv.invoice_date}</td>
-                    <td className="py-2.5">{formatCurrency(inv.subtotal)}</td>
-                    <td className="py-2.5">{formatCurrency(inv.gst_amount)}</td>
-                    <td className="py-2.5 font-bold text-heading">{formatCurrency(inv.total_amount)}</td>
+                    <td className="py-2.5 tabular-nums">{formatCurrency(inv.subtotal)}</td>
+                    <td className="py-2.5 tabular-nums">{formatCurrency(inv.gst_amount)}</td>
+                    <td className="py-2.5 font-bold text-heading tabular-nums">{formatCurrency(inv.total_amount)}</td>
                     <td className="py-2.5">
-                      <span className="text-[10px] font-bold text-status-success bg-emerald-50 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-bold text-status-success bg-emerald-500/15 px-2 py-0.5 rounded-full uppercase">
                         {inv.status}
                       </span>
                     </td>
@@ -315,119 +283,106 @@ export const SubscriptionPage: React.FC = () => {
         )}
       </Card>
 
-      {/* Direct UPI Payment Modal with softrenixtechnologies@upi and proper breakdown */}
       {selectedPlan && (
         <Modal
           isOpen={isRenewModalOpen}
           onClose={() => setIsRenewModalOpen(false)}
-          title={`Activate ${selectedPlan.name} — 1st Year Package`}
-          description="Complete payment via UPI QR code or direct VPA transfer to Softrenix Technologies."
+          title={`Checkout Summary — ${selectedPlan.name}`}
+          description="Verify the exact breakdown before submitting your payment reference."
         >
           {successMsg ? (
             <div className="py-8 text-center space-y-2">
-              <CheckCircle2 size={44} className="mx-auto text-emerald-600 mb-2" />
-              <h4 className="text-base font-bold text-heading">Payment Submitted for Verification</h4>
+              <CheckCircle2 size={42} className="mx-auto text-status-success" />
+              <h4 className="text-base font-bold text-heading">Payment Submitted</h4>
               <p className="text-xs text-subtext max-w-sm mx-auto">{successMsg}</p>
             </div>
           ) : (
-            <div className="space-y-4 pt-1">
-              {/* Desired Amount with Proper Breakup (Actual Amt + GST) */}
-              <div className="p-4 rounded-xl bg-canvas border border-border space-y-2.5">
-                <span className="text-[10px] font-bold text-subtext uppercase tracking-wider block">
-                  Official Billing & Tax Breakdown
-                </span>
-
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between text-subtext">
-                    <span>TableFlow QR 1st Year License & Onboarding:</span>
-                    <span className="font-semibold text-heading">{formatCurrency(basePackagePrice)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-subtext">
-                    <span>Applicable GST @ 18% (CGST 9% + SGST 9%):</span>
-                    <span className="font-semibold text-heading">{formatCurrency(gstAmount)}</span>
-                  </div>
-                  <div className="pt-2 border-t border-border flex items-center justify-between text-sm font-extrabold text-heading">
-                    <span>Total Payable Amount:</span>
-                    <span className="text-forest text-base">{formatCurrency(totalPayableAmount)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* UPI QR Code Container [softrenixtechnologies@upi] */}
-              <div className="p-4 bg-white border-2 border-forest/20 rounded-2xl text-center shadow-xs">
-                <span className="text-xs font-bold text-heading block">
-                  Scan & Pay using any UPI App
-                </span>
-                <span className="text-[10px] text-subtext block mt-0.5">
-                  Google Pay • PhonePe • Paytm • BHIM • Cred • Any Banking UPI App
-                </span>
-
-                {upiQrDataUrl && (
-                  <div className="my-3 flex justify-center">
-                    <img
-                      src={upiQrDataUrl}
-                      alt="Softrenix Technologies UPI QR Code"
-                      className="w-48 h-48 border border-border p-2 rounded-2xl shadow-xs"
-                    />
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-canvas border border-border space-y-1.5 text-xs">
+                {isFirstYear ? (
+                  <>
+                    <div className="flex justify-between text-subtext">
+                      <span>Annual Subscription ({selectedPlan.name}):</span>
+                      <span className="font-semibold text-heading tabular-nums">{formatCurrency(selectedPlan.annual_price)}</span>
+                    </div>
+                    <div className="flex justify-between text-subtext">
+                      <span>One-Time Setup & Onboarding:</span>
+                      <span className="font-semibold text-heading tabular-nums">{formatCurrency(selectedPlan.onboarding_fee)}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex justify-between text-subtext">
+                    <span>Annual Renewal ({selectedPlan.name}):</span>
+                    <span className="font-semibold text-heading tabular-nums">{formatCurrency(selectedPlan.annual_price)}</span>
                   </div>
                 )}
-
-                {/* Official UPI ID with 1-click Copy */}
-                <div className="inline-flex items-center gap-2 bg-canvas border border-border px-3 py-1.5 rounded-lg text-xs">
-                  <span className="text-subtext">UPI ID:</span>
-                  <strong className="text-heading font-mono">{officialUpiId}</strong>
-                  <button
-                    type="button"
-                    onClick={handleCopyUpiId}
-                    className="p-1 text-forest hover:bg-forest/10 rounded transition-colors"
-                    title="Copy UPI ID"
-                  >
-                    {copiedUpi ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                  </button>
-                  {copiedUpi && <span className="text-[10px] text-emerald-600 font-bold">Copied!</span>}
+                <div className="flex justify-between text-subtext">
+                  <span>GST @ {modalGstRate}%:</span>
+                  <span className="font-semibold text-heading tabular-nums">{formatCurrency(modalGstAmount)}</span>
+                </div>
+                <div className="pt-2 border-t border-border flex justify-between text-sm font-bold text-heading">
+                  <span>Total Payable:</span>
+                  <span className="text-terracotta tabular-nums">{formatCurrency(modalTotalPayable)}</span>
                 </div>
               </div>
 
-              {/* UTR Input Form */}
+              {upiId ? (
+                <div className="p-4 bg-canvas border border-border rounded-xl text-center space-y-2">
+                  <span className="text-xs font-bold text-heading block">Scan & Pay via UPI</span>
+                  {upiQrDataUrl && (
+                    <img
+                      src={upiQrDataUrl}
+                      alt="UPI Payment QR"
+                      className="w-44 h-44 mx-auto border border-border p-1.5 rounded-xl bg-white"
+                    />
+                  )}
+                  <div className="inline-flex items-center gap-2 bg-surface border border-border px-3 py-1.5 rounded-lg text-xs">
+                    <span className="font-mono text-heading">{upiId}</span>
+                    <button type="button" onClick={handleCopyUpiId} aria-label="Copy UPI ID" className="text-forest dark:text-sage">
+                      {copiedUpi ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-heading flex items-start gap-2">
+                  <AlertCircle size={15} className="text-status-warning shrink-0 mt-0.5" />
+                  <span>
+                    Configure <span className="font-mono">TABLEFLOW_UPI_ID</span> in platform settings or environment to display the live UPI QR code. You can still submit a bank transfer reference below.
+                  </span>
+                </div>
+              )}
+
               <div className="space-y-3">
                 <div>
                   <label className="text-xs font-semibold text-heading block mb-1">
-                    UPI Transaction ID / 12-Digit Bank UTR Number <span className="text-status-error">*</span>
+                    UPI / Bank Reference / UTR Number *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. 438927164928"
                     value={transactionRef}
                     onChange={(e) => setTransactionRef(e.target.value)}
-                    className="w-full text-xs p-2.5 bg-canvas border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-forest font-mono text-heading"
+                    placeholder="e.g. 438927164928"
+                    className="w-full h-10 px-3 text-xs bg-canvas border border-border rounded-lg font-mono text-heading"
                   />
-                  <span className="text-[10px] text-subtext mt-1 block">
-                    Available in your UPI app payment receipt details immediately after transfer.
-                  </span>
                 </div>
-
                 <div>
-                  <label className="text-xs font-semibold text-heading block mb-1">
-                    Optional Notes / Restaurant Contact
-                  </label>
+                  <label className="text-xs font-semibold text-heading block mb-1">Notes (Optional)</label>
                   <input
                     type="text"
-                    placeholder="e.g. Paid from HDFC account ending in 4102"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full text-xs p-2 bg-canvas border border-border rounded-xl text-heading"
+                    placeholder="Account holder or payment note"
+                    className="w-full h-10 px-3 text-xs bg-canvas border border-border rounded-lg text-heading"
                   />
                 </div>
-
                 <button
                   type="button"
                   disabled={submitting || !transactionRef.trim()}
                   onClick={handleSubmitRenewal}
-                  className="w-full py-3 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-bold rounded-xl transition-all shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full h-10 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold rounded-lg disabled:opacity-50"
                 >
-                  {submitting ? 'Submitting Payment...' : 'Submit Payment & Request Activation'}
-                  <Check size={14} />
+                  {submitting ? 'Submitting...' : 'Submit Payment Reference'}
                 </button>
               </div>
             </div>

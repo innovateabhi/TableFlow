@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\RestaurantArea;
 use App\Models\RestaurantTable;
 use App\Models\TableQrToken;
@@ -10,6 +11,7 @@ use App\Models\TableSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TableController extends Controller
 {
@@ -113,13 +115,28 @@ class TableController extends Controller
     public function storeTable(Request $request): JsonResponse
     {
         $restaurant = $request->attributes->get('restaurant');
+        $sub = $request->attributes->get('subscription');
 
         $validated = $request->validate([
-            'area_id' => 'nullable|exists:restaurant_areas,id',
+            'area_id' => [
+                'nullable',
+                Rule::exists('restaurant_areas', 'id')->where('restaurant_id', $restaurant->id),
+            ],
             'table_number' => 'required|string|max:32',
             'seating_capacity' => 'required|integer|min:1|max:50',
             'status' => 'nullable|in:available,occupied,awaiting_service,awaiting_payment,cleaning',
         ]);
+
+        // Plan table limit enforcement
+        $maxTables = $sub?->plan?->max_tables;
+        if ($maxTables !== null) {
+            $currentCount = RestaurantTable::where('restaurant_id', $restaurant->id)->count();
+            if ($currentCount >= $maxTables) {
+                return response()->json([
+                    'message' => "Plan limit reached: Your {$sub->plan->name} plan allows up to {$maxTables} active tables. Upgrade your plan to add more."
+                ], 403);
+            }
+        }
 
         // Verify table uniqueness inside tenant
         $exists = RestaurantTable::where('restaurant_id', $restaurant->id)
@@ -164,7 +181,10 @@ class TableController extends Controller
         $table = RestaurantTable::where('restaurant_id', $restaurant->id)->findOrFail($id);
 
         $validated = $request->validate([
-            'area_id' => 'nullable|exists:restaurant_areas,id',
+            'area_id' => [
+                'nullable',
+                Rule::exists('restaurant_areas', 'id')->where('restaurant_id', $restaurant->id),
+            ],
             'table_number' => 'sometimes|required|string|max:32',
             'seating_capacity' => 'sometimes|required|integer|min:1|max:50',
             'status' => 'sometimes|required|in:available,occupied,awaiting_service,awaiting_payment,cleaning',
@@ -253,6 +273,7 @@ class TableController extends Controller
     public function closeSession(Request $request, int $id): JsonResponse
     {
         $restaurant = $request->attributes->get('restaurant');
+        $role = $request->attributes->get('tenant_role');
         $table = RestaurantTable::where('restaurant_id', $restaurant->id)->findOrFail($id);
 
         $session = TableSession::where('restaurant_id', $restaurant->id)
@@ -261,6 +282,19 @@ class TableController extends Controller
             ->first();
 
         if ($session) {
+            $unpaidCount = Order::where('table_session_id', $session->id)
+                ->where('fulfillment_status', '!=', 'cancelled')
+                ->where('payment_status', '!=', 'paid')
+                ->count();
+
+            $force = $request->boolean('force');
+            if ($unpaidCount > 0 && (!$force || !in_array($role, ['owner', 'manager'], true))) {
+                return response()->json([
+                    'message' => "Cannot close session: {$unpaidCount} order(s) still have an unpaid balance. Please settle payment in Cashier/Billing first.",
+                    'unpaid_orders_count' => $unpaidCount,
+                ], 422);
+            }
+
             $session->update([
                 'status' => 'closed',
                 'closed_at' => now(),

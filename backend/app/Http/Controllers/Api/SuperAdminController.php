@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\Plan;
+use App\Models\PlatformSetting;
 use App\Models\Restaurant;
-use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\SupportTicket;
@@ -31,7 +31,11 @@ class SuperAdminController extends Controller
         $suspendedRestaurants = Restaurant::where('status', 'suspended')->count();
         $expiredTrials = Restaurant::where('status', 'expired')->count();
 
-        $totalSaaSRevenue = (float) SubscriptionPayment::where('status', 'verified')->sum('total_amount');
+        // Verified revenue only, separating annual recurring vs one-time setup
+        $verifiedQuery = SubscriptionPayment::where('status', 'verified');
+        $totalSaaSRevenue = (float) (clone $verifiedQuery)->sum('total_amount');
+        $annualRecurringRevenue = (float) (clone $verifiedQuery)->sum('recurring_amount');
+        $setupRevenue = (float) (clone $verifiedQuery)->sum('setup_amount');
         $pendingVerifications = SubscriptionPayment::where('status', 'pending_verification')->count();
 
         $platformOrdersCount = Order::count();
@@ -42,7 +46,7 @@ class SuperAdminController extends Controller
             ->limit(10)
             ->get();
 
-        $pendingPayments = SubscriptionPayment::with(['restaurant', 'subscription.plan'])
+        $pendingPayments = SubscriptionPayment::with(['restaurant', 'subscription.plan', 'plan'])
             ->where('status', 'pending_verification')
             ->orderBy('created_at', 'desc')
             ->get();
@@ -55,6 +59,8 @@ class SuperAdminController extends Controller
                 'suspended_restaurants' => $suspendedRestaurants,
                 'expired_trials' => $expiredTrials,
                 'total_saas_revenue' => $totalSaaSRevenue,
+                'annual_recurring_revenue' => $annualRecurringRevenue,
+                'setup_revenue' => $setupRevenue,
                 'pending_verifications' => $pendingVerifications,
                 'platform_orders_count' => $platformOrdersCount,
                 'open_support_tickets' => $openSupportTickets,
@@ -69,7 +75,8 @@ class SuperAdminController extends Controller
      */
     public function restaurants(Request $request): JsonResponse
     {
-        $query = Restaurant::with(['owner', 'currentSubscription.plan', 'tables', 'orders']);
+        $query = Restaurant::with(['owner', 'currentSubscription.plan'])
+            ->withCount(['tables', 'orders']);
 
         if ($request->has('search') && !empty($request->search)) {
             $search = $request->search;
@@ -100,28 +107,42 @@ class SuperAdminController extends Controller
             'days' => 'required|integer|min:1|max:90',
         ]);
 
-        $newExpiry = Carbon::parse($restaurant->trial_ends_at ?? now())->addDays($validated['days']);
-        $restaurant->update([
-            'status' => 'trial',
-            'trial_ends_at' => $newExpiry,
-        ]);
+        $baseDate = $restaurant->trial_ends_at && Carbon::parse($restaurant->trial_ends_at)->isFuture()
+            ? Carbon::parse($restaurant->trial_ends_at)
+            : now();
+        $newExpiry = $baseDate->addDays($validated['days']);
 
-        AuditLog::create([
-            'restaurant_id' => $restaurant->id,
-            'user_id' => $request->user()->id,
-            'action' => 'superadmin.extend_trial',
-            'ip_address' => $request->ip(),
-            'details' => ['days_added' => $validated['days'], 'new_expiry' => $newExpiry->toDateTimeString()],
-        ]);
+        DB::transaction(function () use ($restaurant, $newExpiry, $validated, $request) {
+            $restaurant->update([
+                'status' => 'trial',
+                'trial_ends_at' => $newExpiry,
+            ]);
+
+            if ($restaurant->currentSubscription) {
+                $restaurant->currentSubscription->update([
+                    'status' => 'trial',
+                    'trial_ends_at' => $newExpiry,
+                    'current_period_end' => $newExpiry,
+                ]);
+            }
+
+            AuditLog::create([
+                'restaurant_id' => $restaurant->id,
+                'user_id' => $request->user()->id,
+                'action' => 'superadmin.extend_trial',
+                'ip_address' => $request->ip(),
+                'details' => ['days_added' => $validated['days'], 'new_expiry' => $newExpiry->toDateTimeString()],
+            ]);
+        });
 
         return response()->json([
             'message' => "Trial extended by {$validated['days']} days until {$newExpiry->toDateString()}.",
-            'restaurant' => $restaurant,
+            'restaurant' => $restaurant->fresh(),
         ]);
     }
 
     /**
-     * Toggle restaurant status (active / suspended)
+     * Toggle restaurant status (active / suspended / trial / expired)
      */
     public function toggleStatus(Request $request, int $id): JsonResponse
     {
@@ -132,6 +153,9 @@ class SuperAdminController extends Controller
         ]);
 
         $restaurant->update(['status' => $validated['status']]);
+        if ($restaurant->currentSubscription) {
+            $restaurant->currentSubscription->update(['status' => $validated['status']]);
+        }
 
         AuditLog::create([
             'restaurant_id' => $restaurant->id,
@@ -148,12 +172,12 @@ class SuperAdminController extends Controller
     }
 
     /**
-     * Verify payment and activate subscription (Annual / First Year package)
+     * Verify payment and activate subscription
      */
     public function verifyPayment(Request $request, int $paymentId): JsonResponse
     {
         $user = $request->user();
-        $payment = SubscriptionPayment::with(['restaurant', 'subscription.plan'])->findOrFail($paymentId);
+        $payment = SubscriptionPayment::with(['restaurant', 'subscription.plan', 'plan'])->findOrFail($paymentId);
 
         $validated = $request->validate([
             'action' => 'required|in:verify,reject',
@@ -161,7 +185,7 @@ class SuperAdminController extends Controller
         ]);
 
         if ($validated['action'] === 'verify') {
-            DB::transaction(function () use ($payment, $user, $validated) {
+            DB::transaction(function () use ($payment, $user, $validated, $request) {
                 $payment->update([
                     'status' => 'verified',
                     'verified_by' => $user->id,
@@ -169,30 +193,28 @@ class SuperAdminController extends Controller
                     'notes' => $validated['notes'] ?? $payment->notes,
                 ]);
 
-                // Activate Subscription for 1 year
                 $sub = $payment->subscription;
                 $startsAt = now();
                 $endsAt = now()->addYear();
 
                 $sub->update([
+                    'plan_id' => $payment->plan_id ?? $sub->plan_id,
                     'status' => 'active',
                     'current_period_start' => $startsAt,
                     'current_period_end' => $endsAt,
                 ]);
 
-                // Update restaurant status
                 $restaurant = $payment->restaurant;
                 $restaurant->update(['status' => 'active']);
 
-                // Generate GST Invoice
                 $invoiceNumber = 'INV-SRXT-' . now()->format('Ym') . '-' . strtoupper(Str::random(4));
                 SubscriptionInvoice::create([
                     'invoice_number' => $invoiceNumber,
                     'subscription_id' => $sub->id,
                     'restaurant_id' => $restaurant->id,
                     'billing_name' => $restaurant->name,
-                    'billing_address' => $restaurant->address . ', ' . $restaurant->city . ', ' . $restaurant->state,
-                    'gst_number' => '07AAAAA0000A1Z5',
+                    'billing_address' => trim(($restaurant->address ?? '') . ', ' . ($restaurant->city ?? '') . ', ' . ($restaurant->state ?? ''), ', '),
+                    'gst_number' => PlatformSetting::getValue('gst_number') ?? config('services.tableflow_billing.gst_number', ''),
                     'subtotal' => $payment->amount,
                     'gst_rate' => 18.00,
                     'gst_amount' => $payment->gst_amount,
@@ -200,25 +222,135 @@ class SuperAdminController extends Controller
                     'status' => 'paid',
                     'invoice_date' => now(),
                 ]);
+
+                AuditLog::create([
+                    'restaurant_id' => $restaurant->id,
+                    'user_id' => $user->id,
+                    'action' => 'superadmin.payment_verified',
+                    'ip_address' => $request->ip(),
+                    'details' => ['payment_id' => $payment->id, 'total' => $payment->total_amount],
+                ]);
             });
 
             return response()->json([
                 'message' => 'Payment verified and 1-Year subscription activated successfully!',
-                'payment' => $payment,
-            ]);
-        } else {
-            $payment->update([
-                'status' => 'rejected',
-                'verified_by' => $user->id,
-                'verified_at' => now(),
-                'notes' => $validated['notes'] ?? 'Payment rejected by administrator.',
-            ]);
-
-            return response()->json([
-                'message' => 'Payment verification rejected.',
-                'payment' => $payment,
+                'payment' => $payment->fresh(),
             ]);
         }
+
+        $payment->update([
+            'status' => 'rejected',
+            'verified_by' => $user->id,
+            'verified_at' => now(),
+            'notes' => $validated['notes'] ?? 'Payment rejected by administrator.',
+        ]);
+
+        return response()->json([
+            'message' => 'Payment verification rejected.',
+            'payment' => $payment,
+        ]);
+    }
+
+    /**
+     * List all subscription plans for Super Admin management
+     */
+    public function plans(): JsonResponse
+    {
+        return response()->json([
+            'plans' => Plan::orderBy('sort_order')->get(),
+        ]);
+    }
+
+    /**
+     * Update subscription plan pricing, limits, and entitlements
+     */
+    public function updatePlan(Request $request, int $id): JsonResponse
+    {
+        $plan = Plan::findOrFail($id);
+
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:100',
+            'description' => 'nullable|string|max:500',
+            'annual_price' => 'sometimes|required|numeric|min:0',
+            'onboarding_fee' => 'sometimes|required|numeric|min:0',
+            'gst_rate' => 'sometimes|required|numeric|min:0|max:28',
+            'max_outlets' => 'sometimes|required|integer|min:1',
+            'max_tables' => 'nullable|integer|min:1',
+            'max_staff' => 'sometimes|required|integer|min:1',
+            'features' => 'nullable|array',
+            'is_active' => 'nullable|boolean',
+            'is_recommended' => 'nullable|boolean',
+        ]);
+
+        $annual = $validated['annual_price'] ?? $plan->annual_price;
+        $setup = $validated['onboarding_fee'] ?? $plan->onboarding_fee;
+        $validated['first_year_package_price'] = round((float) $annual + (float) $setup, 2);
+
+        $plan->update($validated);
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'superadmin.plan_updated',
+            'entity_type' => 'Plan',
+            'entity_id' => $plan->id,
+            'ip_address' => $request->ip(),
+            'details' => $validated,
+        ]);
+
+        return response()->json([
+            'message' => "Plan '{$plan->name}' updated successfully.",
+            'plan' => $plan->fresh(),
+        ]);
+    }
+
+    /**
+     * Platform settings (Trial days, Trial plan, UPI config)
+     */
+    public function settings(): JsonResponse
+    {
+        return response()->json([
+            'trial_days' => (int) (PlatformSetting::getValue('trial_days') ?? config('services.tableflow_billing.trial_days', 14)),
+            'trial_plan_code' => PlatformSetting::getValue('trial_plan_code', 'professional'),
+            'upi_id' => PlatformSetting::getValue('upi_id') ?? config('services.tableflow_billing.upi_id', ''),
+            'upi_merchant_name' => PlatformSetting::getValue('upi_merchant_name') ?? config('services.tableflow_billing.upi_merchant_name', 'Softrenix Technologies'),
+            'gst_number' => PlatformSetting::getValue('gst_number') ?? config('services.tableflow_billing.gst_number', ''),
+        ]);
+    }
+
+    public function updateSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'trial_days' => 'required|integer|min:1|max:90',
+            'trial_plan_code' => 'required|exists:plans,code',
+            'upi_id' => 'nullable|string|max:120',
+            'upi_merchant_name' => 'nullable|string|max:150',
+            'gst_number' => 'nullable|string|max:32',
+        ]);
+
+        foreach ($validated as $key => $val) {
+            PlatformSetting::setValue($key, (string) ($val ?? ''));
+        }
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'superadmin.settings_updated',
+            'ip_address' => $request->ip(),
+            'details' => ['keys' => array_keys($validated)],
+        ]);
+
+        return response()->json(['message' => 'Platform settings saved.']);
+    }
+
+    /**
+     * Security Audit Logs
+     */
+    public function auditLogs(): JsonResponse
+    {
+        $logs = AuditLog::with(['user:id,name,email', 'restaurant:id,name'])
+            ->orderBy('created_at', 'desc')
+            ->paginate(30);
+
+        return response()->json($logs);
     }
 
     /**
@@ -253,14 +385,15 @@ class SuperAdminController extends Controller
             'is_staff_reply' => true,
         ]);
 
-        if (!empty($validated['status'])) {
-            $ticket->update(['status' => $validated['status']]);
-        }
+        $ticket->update([
+            'status' => $validated['status'] ?? 'in_progress',
+            'assigned_admin_id' => $user->id,
+        ]);
 
-        $ticket->load('messages');
+        $ticket->load(['restaurant', 'user', 'messages']);
 
         return response()->json([
-            'message' => 'Reply posted successfully.',
+            'message' => 'Reply sent successfully.',
             'ticket' => $ticket,
         ]);
     }

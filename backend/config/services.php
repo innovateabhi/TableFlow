@@ -31,4 +31,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'tableflow_billing' => [
+        'upi_id' => env('TABLEFLOW_UPI_ID', ''),
+        'upi_merchant_name' => env('TABLEFLOW_UPI_MERCHANT', 'Softrenix Technologies'),
+        'trial_days' => (int) env('TABLEFLOW_TRIAL_DAYS', 14),
+        'gst_number' => env('TABLEFLOW_GST_NUMBER', ''),
+    ],
+
 ];

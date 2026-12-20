@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -18,6 +18,8 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidth = 'md',
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -25,6 +27,7 @@ export const Modal: React.FC<ModalProps> = ({
     if (isOpen) {
       document.body.style.overflow = 'hidden';
       window.addEventListener('keydown', handleKeyDown);
+      setTimeout(() => containerRef.current?.focus(), 0);
     }
     return () => {
       document.body.style.overflow = 'unset';
@@ -43,17 +46,22 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || 'Dialog'}
+    >
       <div className="flex min-h-full items-center justify-center p-4 text-center">
-        {/* Backdrop */}
         <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+          className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
           onClick={onClose}
         />
 
-        {/* Modal Box */}
         <div
-          className={`relative transform overflow-hidden rounded-xl bg-white text-left shadow-elevated transition-all w-full ${maxWidths[maxWidth]} z-10 border border-border p-6`}
+          ref={containerRef}
+          tabIndex={-1}
+          className={`relative transform overflow-hidden rounded-xl bg-surface text-left shadow-elevated transition-all w-full ${maxWidths[maxWidth]} z-10 border border-border p-6 outline-none`}
         >
           <div className="flex items-center justify-between pb-3 border-b border-border">
             <div>
@@ -63,7 +71,8 @@ export const Modal: React.FC<ModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="text-subtext hover:text-heading rounded-lg p-1 transition-colors"
+              aria-label="Close modal"
+              className="text-subtext hover:text-heading rounded-lg p-1.5 transition-colors"
             >
               <X size={18} />
             </button>

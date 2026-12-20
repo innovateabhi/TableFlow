@@ -1,136 +1,79 @@
 import React from 'react';
 
 interface TableFlowLogoProps {
-  variant?: 'dark' | 'light';
+  variant?: 'dark' | 'light' | 'auto';
   size?: 'sm' | 'md' | 'lg';
   showSubtitle?: boolean;
   className?: string;
 }
 
 /**
- * Signature Terracotta Vector Mark for TableFlow QR by Softrenix Technologies
- * Features a warm terracotta squircle badge with dining table geometry,
- * crisp white TF typography, and radiating contactless QR wave signals.
+ * Original TableFlow Vector Mark — By Softrenix Technologies
+ * Minimal dining table surface + 4 corner QR finder nodes + subtle copper center dot.
+ * Legible at 16px favicon size, mobile headers, dark/light surfaces, and print cards.
  */
 export const TableFlowIcon: React.FC<{ size?: number; className?: string }> = ({
-  size = 40,
+  size = 36,
   className = '',
 }) => {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 48 48"
+      viewBox="0 0 40 40"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={`shrink-0 ${className}`}
+      aria-hidden="true"
     >
-      <defs>
-        {/* Signature Terracotta Gradient */}
-        <linearGradient id="tf-terracotta-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#C96537" />
-          <stop offset="50%" stopColor="#B96339" />
-          <stop offset="100%" stopColor="#9C4B24" />
-        </linearGradient>
-
-        {/* Soft Ambient Inner Glow */}
-        <linearGradient id="tf-inner-highlight" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0.1" />
-        </linearGradient>
-      </defs>
-
-      {/* Terracotta Squircle Badge */}
-      <rect
-        x="1"
-        y="1"
-        width="46"
-        height="46"
-        rx="13"
-        fill="url(#tf-terracotta-grad)"
-        stroke="rgba(255, 255, 255, 0.18)"
-        strokeWidth="1.2"
-      />
-      <rect
-        x="1.5"
-        y="1.5"
-        width="45"
-        height="45"
-        rx="12"
-        fill="url(#tf-inner-highlight)"
-      />
-
-      {/* Stylized 'T' & 'F' Monogram fused with Dining Table & QR contactless wave */}
-      {/* T top bar */}
-      <path
-        d="M10 16.5C10 15.6716 10.6716 15 11.5 15H25.5C26.3284 15 27 15.6716 27 16.5C27 17.3284 26.3284 18 25.5 18H11.5C10.6716 18 10 17.3284 10 16.5Z"
-        fill="#FFFFFF"
-      />
-      {/* T stem */}
-      <path
-        d="M17 17.5V34C17 34.8284 17.6716 35.5 18.5 35.5C19.3284 35.5 20 34.8284 20 34V17.5H17Z"
-        fill="#FFFFFF"
-      />
-
-      {/* F upper horizontal bar */}
-      <path
-        d="M26 15.5C26 15.2239 26.2239 15 26.5 15H37C37.8284 15 38.5 15.6716 38.5 16.5C38.5 17.3284 37.8284 18 37 18H29V22.5H35C35.8284 22.5 36.5 23.1716 36.5 24C36.5 24.8284 35.8284 25.5 35 25.5H29V34C29 34.8284 28.3284 35.5 27.5 35.5C26.6716 35.5 26 34.8284 26 34V15.5Z"
-        fill="#FFFFFF"
-      />
-
-      {/* Contactless QR Wave Beam above T & F */}
-      <path
-        d="M19 11.5C21.8 9.5 26.2 9.5 29 11.5"
-        stroke="#FFFFFF"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeOpacity="0.9"
-      />
-      <circle cx="24" cy="7.2" r="1.3" fill="#FFFFFF" fillOpacity="0.95" />
+      <rect x="2" y="2" width="36" height="36" rx="10" fill="#34483B" />
+      <rect x="2.75" y="2.75" width="34.5" height="34.5" rx="9.25" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" />
+      {/* Dining table top */}
+      <rect x="10" y="13" width="20" height="4" rx="2" fill="#F7F7F2" />
+      {/* Table pedestal */}
+      <rect x="18" y="17" width="4" height="12" rx="1.5" fill="#F7F7F2" />
+      <rect x="13" y="27" width="14" height="3" rx="1.5" fill="#F7F7F2" />
+      {/* QR corner accents */}
+      <rect x="8.5" y="8.5" width="3" height="3" rx="0.8" fill="#B87A56" />
+      <rect x="28.5" y="8.5" width="3" height="3" rx="0.8" fill="#B87A56" />
+      <circle cx="20" cy="10" r="1.6" fill="#91AA87" />
     </svg>
   );
 };
 
-/**
- * Complete TableFlow QR Brand Lockup
- * Matches reference styling: Terracotta Badge + TableFlow QR + BY SOFTRENIX
- */
 export const TableFlowLogo: React.FC<TableFlowLogoProps> = ({
-  variant = 'dark',
+  variant = 'auto',
   size = 'md',
   showSubtitle = true,
   className = '',
 }) => {
-  const isDark = variant === 'dark';
+  const iconSizes = { sm: 30, md: 36, lg: 44 };
+  const titleSizes = { sm: 'text-sm', md: 'text-base', lg: 'text-xl' };
 
-  const iconSizes = {
-    sm: 32,
-    md: 40,
-    lg: 48,
-  };
+  const titleColor =
+    variant === 'dark'
+      ? 'text-white'
+      : variant === 'light'
+      ? 'text-[#252A27]'
+      : 'text-heading';
 
-  const titleSizes = {
-    sm: 'text-sm',
-    md: 'text-base sm:text-lg',
-    lg: 'text-xl sm:text-2xl',
-  };
+  const subtitleColor =
+    variant === 'dark'
+      ? 'text-[#91AA87]'
+      : variant === 'light'
+      ? 'text-[#5E6661]'
+      : 'text-subtext';
 
   return (
-    <div className={`flex items-center gap-3 select-none ${className}`}>
+    <div className={`flex items-center gap-2.5 select-none ${className}`}>
       <TableFlowIcon size={iconSizes[size]} />
       <div className="leading-tight">
-        <div className="flex items-center gap-1.5">
-          <span
-            className={`font-black tracking-tight ${titleSizes[size]} ${
-              isDark ? 'text-white' : 'text-heading'
-            }`}
-          >
-            TableFlow QR
-          </span>
-        </div>
+        <span className={`font-heading font-bold tracking-tight block ${titleSizes[size]} ${titleColor}`}>
+          TableFlow
+        </span>
         {showSubtitle && (
-          <span className="text-[10px] uppercase tracking-wider font-bold block mt-0.5 text-terracotta">
-            BY SOFTRENIX
+          <span className={`text-[10px] font-semibold tracking-wide block ${subtitleColor}`}>
+            By Softrenix Technologies
           </span>
         )}
       </div>

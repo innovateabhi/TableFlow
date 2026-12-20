@@ -105,6 +105,7 @@ export interface MenuItem {
   is_available: boolean;
   prep_time_minutes: number;
   spice_level: number;
+  allergen_info?: string;
   is_featured: boolean;
   sort_order: number;
   variants?: MenuVariant[];
@@ -214,12 +215,18 @@ export interface Plan {
   id: number;
   code: string;
   name: string;
-  description: string;
+  description?: string;
   annual_price: number;
   first_year_package_price: number;
   onboarding_fee: number;
   gst_rate: number;
+  max_outlets: number;
+  max_tables: number | null;
+  max_staff: number;
   features: string[];
+  is_active: boolean;
+  is_recommended: boolean;
+  sort_order: number;
 }
 
 export interface Subscription {

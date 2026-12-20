@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { MenuItem, MenuVariant, MenuAddon } from '../types';
 
 export interface CartItem {
-  cartItemId: string; // unique string identifying item + chosen variant + addons
+  cartItemId: string;
   menuItem: MenuItem;
   variant?: MenuVariant;
   addons: MenuAddon[];
@@ -12,7 +12,9 @@ export interface CartItem {
 }
 
 interface CartState {
+  sessionKey: string | null;
   items: CartItem[];
+  setSessionContext: (restaurantId: number, tableId: number, sessionCode: string) => void;
   addItem: (item: MenuItem, variant?: MenuVariant, addons?: MenuAddon[], quantity?: number, notes?: string) => void;
   removeItem: (cartItemId: string) => void;
   updateQuantity: (cartItemId: string, delta: number) => void;
@@ -24,8 +26,35 @@ interface CartState {
   getTotalCount: () => number;
 }
 
+function persistCart(key: string | null, items: CartItem[]) {
+  if (!key) return;
+  try {
+    localStorage.setItem(`tableflow_cart_${key}`, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const useCartStore = create<CartState>((set, get) => ({
+  sessionKey: null,
   items: [],
+
+  setSessionContext: (restaurantId, tableId, sessionCode) => {
+    const key = `${restaurantId}_${tableId}_${sessionCode}`;
+    if (get().sessionKey === key) return;
+
+    let restored: CartItem[] = [];
+    try {
+      const raw = localStorage.getItem(`tableflow_cart_${key}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) restored = parsed;
+      }
+    } catch {
+      restored = [];
+    }
+    set({ sessionKey: key, items: restored });
+  },
 
   addItem: (menuItem, variant, addons = [], quantity = 1, notes) => {
     const basePrice = Number(menuItem.base_price);
@@ -38,35 +67,41 @@ export const useCartStore = create<CartState>((set, get) => ({
     const cartItemId = `${menuItem.id}_${variantKey}_${addonsKey}_${notes || ''}`;
 
     const existingIndex = get().items.findIndex((i) => i.cartItemId === cartItemId);
+    let nextItems: CartItem[];
 
     if (existingIndex > -1) {
-      const updated = [...get().items];
-      updated[existingIndex].quantity += quantity;
-      set({ items: updated });
+      nextItems = [...get().items];
+      nextItems[existingIndex] = {
+        ...nextItems[existingIndex],
+        quantity: nextItems[existingIndex].quantity + quantity,
+      };
     } else {
-      set({
-        items: [
-          ...get().items,
-          {
-            cartItemId,
-            menuItem,
-            variant,
-            addons,
-            quantity,
-            notes,
-            calculatedPrice: unitPrice,
-          },
-        ],
-      });
+      nextItems = [
+        ...get().items,
+        {
+          cartItemId,
+          menuItem,
+          variant,
+          addons,
+          quantity,
+          notes,
+          calculatedPrice: unitPrice,
+        },
+      ];
     }
+
+    persistCart(get().sessionKey, nextItems);
+    set({ items: nextItems });
   },
 
   removeItem: (cartItemId) => {
-    set({ items: get().items.filter((i) => i.cartItemId !== cartItemId) });
+    const nextItems = get().items.filter((i) => i.cartItemId !== cartItemId);
+    persistCart(get().sessionKey, nextItems);
+    set({ items: nextItems });
   },
 
   updateQuantity: (cartItemId, delta) => {
-    const updated = get()
+    const nextItems = get()
       .items.map((i) => {
         if (i.cartItemId === cartItemId) {
           const newQty = i.quantity + delta;
@@ -76,10 +111,14 @@ export const useCartStore = create<CartState>((set, get) => ({
       })
       .filter(Boolean) as CartItem[];
 
-    set({ items: updated });
+    persistCart(get().sessionKey, nextItems);
+    set({ items: nextItems });
   },
 
-  clearCart: () => set({ items: [] }),
+  clearCart: () => {
+    persistCart(get().sessionKey, []);
+    set({ items: [] });
+  },
 
   getSubtotal: () => {
     return get().items.reduce((sum, i) => sum + i.calculatedPrice * i.quantity, 0);

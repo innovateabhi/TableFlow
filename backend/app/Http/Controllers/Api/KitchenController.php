@@ -92,6 +92,7 @@ class KitchenController extends Controller
         $order = $ticket->order;
 
         DB::transaction(function () use ($ticket, $order, $newStatus, $user) {
+            $previousOrderStatus = $order->fulfillment_status;
             $updateData = ['status' => $newStatus];
 
             if ($newStatus === 'preparing' && !$ticket->started_at) {
@@ -105,11 +106,12 @@ class KitchenController extends Controller
             }
 
             $ticket->update($updateData);
+            $newOrderStatus = $order->fresh()->fulfillment_status;
 
             OrderStatusHistory::create([
                 'order_id' => $order->id,
-                'previous_status' => $order->fulfillment_status,
-                'new_status' => $order->fulfillment_status,
+                'previous_status' => $previousOrderStatus,
+                'new_status' => $newOrderStatus,
                 'changed_by' => $user->id,
                 'notes' => "Kitchen ticket {$ticket->ticket_number} moved to {$newStatus}.",
                 'created_at' => now(),

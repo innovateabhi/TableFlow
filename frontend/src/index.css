@@ -1,22 +1,64 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
   color-scheme: light;
+  --color-primary: #34483B;
+  --color-primary-dark: #233228;
+  --color-primary-light: #476050;
+  --color-primary-hover: #2A3B30;
+  --color-copper: #B87A56;
+  --color-copper-hover: #9F6543;
+  --color-copper-soft: #F4EAE4;
+  --color-copper-dark: #855032;
+  --color-sage: #91AA87;
+  --color-canvas: #F7F7F2;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EFF0EA;
+  --color-border: #E0E2DA;
+  --color-heading: #252A27;
+  --color-subtext: #5E6661;
 }
 
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #F8F8F6;
-  color: #202520;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.dark {
+  color-scheme: dark;
+  --color-primary: #34483B;
+  --color-primary-dark: #141916;
+  --color-primary-light: #43574A;
+  --color-primary-hover: #3D5445;
+  --color-copper: #C88A65;
+  --color-copper-hover: #B87A56;
+  --color-copper-soft: #332720;
+  --color-copper-dark: #E2A987;
+  --color-sage: #91AA87;
+  --color-canvas: #171C19;
+  --color-surface: #242B26;
+  --color-surface-muted: #2D352F;
+  --color-border: #38433B;
+  --color-heading: #F1F2EB;
+  --color-subtext: #A5B0A7;
 }
 
-/* Custom restrained scrollbar */
+@layer base {
+  body {
+    font-family: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+    background-color: var(--color-canvas);
+    color: var(--color-heading);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Restrained scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -25,26 +67,22 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D1D5DB;
+  background: rgba(128, 136, 130, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background: rgba(128, 136, 130, 0.55);
 }
 
-/* Dark sidebar scrollbar */
-.sidebar-scrollbar::-webkit-scrollbar {
-  width: 4px;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
-.sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 9999px;
-}
-.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-/* Sidebar Nav Item - Completely prevent outline, focus ring, or border glitch */
+/* Sidebar Nav Item - Prevent outline or border flicker */
 .sidebar-nav-item,
 .sidebar-nav-item:focus,
 .sidebar-nav-item:active,
@@ -55,20 +93,39 @@ body {
   -webkit-tap-highlight-color: transparent !important;
 }
 
-/* Printable QR Code styling */
+/* Print-safe QR codes, tickets, and invoices regardless of dark mode */
 @media print {
+  :root, .dark {
+    color-scheme: light !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
   body * {
     visibility: hidden;
   }
-  #printable-qr-section, #printable-qr-section * {
+  #printable-qr-section, #printable-qr-section *,
+  #printable-kot-section, #printable-kot-section *,
+  #printable-invoice-section, #printable-invoice-section * {
     visibility: visible;
+    color: #111111 !important;
+    background: #FFFFFF !important;
   }
-  #printable-qr-section {
+  #printable-qr-section,
+  #printable-kot-section,
+  #printable-invoice-section {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     margin: 0;
     padding: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\EmailVerification;
 use App\Models\OnboardingTask;
 use App\Models\Plan;
+use App\Models\PlatformSetting;
 use App\Models\Restaurant;
 use App\Models\RestaurantArea;
 use App\Models\RestaurantTable;
@@ -13,16 +15,20 @@ use App\Models\RestaurantUser;
 use App\Models\Subscription;
 use App\Models\TableQrToken;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
     /**
-     * Self-service restaurant owner registration with 30-day trial
+     * Self-service restaurant owner registration with 14-day Professional trial
      */
     public function register(Request $request): JsonResponse
     {
@@ -34,125 +40,227 @@ class AuthController extends Controller
             'password' => 'required|string|min:8|confirmed',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $validated['phone'],
-            'password' => Hash::make($validated['password']),
-            'is_platform_admin' => false,
-            'is_active' => true,
-            'email_verified_at' => now(), // instant verification for demo / streamlined flow
-        ]);
+        $trialDays = (int) (PlatformSetting::getValue('trial_days') ?? config('services.tableflow_billing.trial_days', 14));
+        $trialPlanCode = PlatformSetting::getValue('trial_plan_code', 'professional');
 
-        // Generate URL-friendly slug
-        $baseSlug = Str::slug($validated['restaurant_name']);
-        $slug = $baseSlug;
-        $counter = 1;
-        while (Restaurant::where('slug', $slug)->exists()) {
-            $slug = "{$baseSlug}-{$counter}";
-            $counter++;
-        }
+        $result = DB::transaction(function () use ($validated, $trialDays, $trialPlanCode, $request) {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'],
+                'password' => Hash::make($validated['password']),
+                'is_platform_admin' => false,
+                'is_active' => true,
+                'email_verified_at' => null,
+            ]);
 
-        $restaurant = Restaurant::create([
-            'name' => $validated['restaurant_name'],
-            'slug' => $slug,
-            'owner_id' => $user->id,
-            'email' => $validated['email'],
-            'phone' => $validated['phone'],
-            'brand_color' => '#203829',
-            'currency' => 'INR',
-            'timezone' => 'Asia/Kolkata',
-            'tax_percentage' => 5.00,
-            'service_charge_percentage' => 0.00,
-            'is_order_acceptance_active' => true,
-            'status' => 'trial',
-            'trial_ends_at' => now()->addDays(30),
-        ]);
+            $baseSlug = Str::slug($validated['restaurant_name']) ?: 'restaurant';
+            $slug = $baseSlug;
+            $counter = 1;
+            while (Restaurant::withTrashed()->where('slug', $slug)->exists()) {
+                $slug = "{$baseSlug}-{$counter}";
+                $counter++;
+            }
 
-        // Assign Owner role
-        RestaurantUser::create([
-            'restaurant_id' => $restaurant->id,
-            'user_id' => $user->id,
-            'role' => 'owner',
-            'status' => 'active',
-        ]);
+            $trialEndsAt = now()->addDays($trialDays);
 
-        // Provision 30-day trial subscription
-        $plan = Plan::where('code', 'tableflow_qr')->first() ?? Plan::first();
-        if ($plan) {
-            Subscription::create([
-                'restaurant_id' => $restaurant->id,
-                'plan_id' => $plan->id,
+            $restaurant = Restaurant::create([
+                'name' => $validated['restaurant_name'],
+                'slug' => $slug,
+                'owner_id' => $user->id,
+                'email' => $validated['email'],
+                'phone' => $validated['phone'],
+                'brand_color' => '#34483B',
+                'currency' => 'INR',
+                'timezone' => 'Asia/Kolkata',
+                'tax_percentage' => 5.00,
+                'service_charge_percentage' => 0.00,
+                'is_order_acceptance_active' => true,
                 'status' => 'trial',
-                'trial_starts_at' => now(),
-                'trial_ends_at' => now()->addDays(30),
-                'current_period_start' => now(),
-                'current_period_end' => now()->addDays(30),
+                'trial_ends_at' => $trialEndsAt,
             ]);
-        }
 
-        // Initialize default Main Hall & 2 sample tables
-        $area = RestaurantArea::create([
-            'restaurant_id' => $restaurant->id,
-            'name' => 'Main Hall',
-            'sort_order' => 1,
-        ]);
-
-        for ($i = 1; $i <= 2; $i++) {
-            $table = RestaurantTable::create([
+            RestaurantUser::create([
                 'restaurant_id' => $restaurant->id,
-                'area_id' => $area->id,
-                'table_number' => "T-0{$i}",
-                'seating_capacity' => 4,
-                'status' => 'available',
-                'is_active' => true,
+                'user_id' => $user->id,
+                'role' => 'owner',
+                'status' => 'active',
             ]);
 
-            TableQrToken::create([
+            $plan = Plan::where('code', $trialPlanCode)->first()
+                ?? Plan::where('code', 'professional')->first()
+                ?? Plan::first();
+
+            if ($plan) {
+                Subscription::create([
+                    'restaurant_id' => $restaurant->id,
+                    'plan_id' => $plan->id,
+                    'status' => 'trial',
+                    'trial_starts_at' => now(),
+                    'trial_ends_at' => $trialEndsAt,
+                    'current_period_start' => now(),
+                    'current_period_end' => $trialEndsAt,
+                ]);
+            }
+
+            // Create verification code
+            $verificationCode = (string) random_int(100000, 999999);
+            EmailVerification::create([
+                'user_id' => $user->id,
+                'code' => $verificationCode,
+                'expires_at' => now()->addMinutes(30),
+            ]);
+
+            Log::info("Email verification code generated for user {$user->id}: {$verificationCode}");
+
+            // Setup 8-step onboarding tasks
+            $steps = [
+                'account_created',
+                'email_verified',
+                'restaurant_details',
+                'branding_configured',
+                'menu_uploaded',
+                'tables_created',
+                'staff_invited',
+                'go_live_activated',
+            ];
+            foreach ($steps as $st) {
+                OnboardingTask::create([
+                    'restaurant_id' => $restaurant->id,
+                    'step_name' => $st,
+                    'status' => $st === 'account_created' ? 'completed' : 'pending',
+                    'completed_at' => $st === 'account_created' ? now() : null,
+                ]);
+            }
+
+            AuditLog::create([
                 'restaurant_id' => $restaurant->id,
-                'table_id' => $table->id,
-                'secure_token' => Str::random(24),
-                'is_active' => true,
+                'user_id' => $user->id,
+                'action' => 'restaurant.registered',
+                'ip_address' => $request->ip(),
+                'details' => ['trial_days' => $trialDays, 'plan_code' => $plan?->code],
             ]);
-        }
 
-        // Setup onboarding tasks
-        $steps = ['restaurant_details', 'branding_configured', 'menu_uploaded', 'tables_created', 'staff_invited', 'test_order_verified', 'go_live_activated'];
-        foreach ($steps as $st) {
-            OnboardingTask::create([
-                'restaurant_id' => $restaurant->id,
-                'step_name' => $st,
-                'status' => ($st === 'restaurant_details' || $st === 'tables_created') ? 'completed' : 'pending',
-                'completed_at' => ($st === 'restaurant_details' || $st === 'tables_created') ? now() : null,
-            ]);
-        }
+            return [
+                'user' => $user,
+                'restaurant' => $restaurant,
+                'verification_code' => $verificationCode,
+            ];
+        });
 
-        AuditLog::create([
-            'restaurant_id' => $restaurant->id,
-            'user_id' => $user->id,
-            'action' => 'restaurant.registered',
-            'ip_address' => $request->ip(),
-            'details' => ['message' => 'New restaurant registered with 30-day trial.'],
-        ]);
+        $user = $result['user'];
+        $restaurant = $result['restaurant'];
+
+        if ($request->hasSession()) {
+            Auth::login($user);
+            $request->session()->regenerate();
+        }
 
         $token = $user->createToken('tableflow_auth_token')->plainTextToken;
 
-        return response()->json([
-            'message' => 'Restaurant and owner account created successfully.',
+        $payload = [
+            'message' => 'Restaurant and owner account created with a 14-day free trial.',
             'token' => $token,
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
+                'email_verified_at' => $user->email_verified_at,
                 'is_platform_admin' => $user->is_platform_admin,
             ],
+            'active_restaurant' => $restaurant,
             'restaurant' => $restaurant,
+            'restaurants' => [[
+                'id' => $restaurant->id,
+                'name' => $restaurant->name,
+                'slug' => $restaurant->slug,
+                'role' => 'owner',
+                'status' => $restaurant->status,
+            ]],
             'role' => 'owner',
-        ], 201);
+        ];
+
+        if (app()->environment(['local', 'testing'])) {
+            $payload['dev_verification_code'] = $result['verification_code'];
+        }
+
+        return response()->json($payload, 201);
     }
 
     /**
-     * Authenticate user and return token and restaurant context
+     * Verify owner email address with 6-digit OTP
+     */
+    public function verifyEmail(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|size:6',
+        ]);
+
+        $user = $request->user();
+        if ($user->email_verified_at) {
+            return response()->json(['message' => 'Email is already verified.', 'verified' => true]);
+        }
+
+        $record = EmailVerification::where('user_id', $user->id)
+            ->where('code', $validated['code'])
+            ->whereNull('verified_at')
+            ->where('expires_at', '>=', now())
+            ->latest('id')
+            ->first();
+
+        if (!$record) {
+            return response()->json(['message' => 'Invalid or expired verification code.'], 422);
+        }
+
+        DB::transaction(function () use ($user, $record) {
+            $record->update(['verified_at' => now()]);
+            $user->update(['email_verified_at' => now()]);
+
+            $membership = RestaurantUser::where('user_id', $user->id)->first();
+            if ($membership) {
+                OnboardingTask::where('restaurant_id', $membership->restaurant_id)
+                    ->where('step_name', 'email_verified')
+                    ->update(['status' => 'completed', 'completed_at' => now()]);
+            }
+        });
+
+        return response()->json([
+            'message' => 'Email verified successfully.',
+            'verified' => true,
+            'email_verified_at' => $user->fresh()->email_verified_at,
+        ]);
+    }
+
+    /**
+     * Resend email verification OTP
+     */
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user->email_verified_at) {
+            return response()->json(['message' => 'Email already verified.']);
+        }
+
+        $code = (string) random_int(100000, 999999);
+        EmailVerification::create([
+            'user_id' => $user->id,
+            'code' => $code,
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        Log::info("Email verification code resent for user {$user->id}: {$code}");
+
+        $response = ['message' => 'A new 6-digit verification code has been issued.'];
+        if (app()->environment(['local', 'testing'])) {
+            $response['dev_verification_code'] = $code;
+        }
+
+        return response()->json($response);
+    }
+
+    /**
+     * Authenticate user and establish stateful session / token
      */
     public function login(Request $request): JsonResponse
     {
@@ -173,9 +281,13 @@ class AuthController extends Controller
             return response()->json(['message' => 'This account has been deactivated. Please contact support.'], 403);
         }
 
+        if ($request->hasSession()) {
+            Auth::login($user);
+            $request->session()->regenerate();
+        }
+
         $token = $user->createToken('tableflow_auth_token')->plainTextToken;
 
-        // Platform Super Admin
         if ($user->is_platform_admin) {
             return response()->json([
                 'token' => $token,
@@ -183,6 +295,8 @@ class AuthController extends Controller
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'phone' => $user->phone,
+                    'email_verified_at' => $user->email_verified_at,
                     'is_platform_admin' => true,
                 ],
                 'role' => 'super_admin',
@@ -191,58 +305,27 @@ class AuthController extends Controller
             ]);
         }
 
-        // Restaurant User: fetch accessible restaurants
         $memberships = RestaurantUser::with('restaurant')
             ->where('user_id', $user->id)
             ->where('status', 'active')
-            ->get();
+            ->get()
+            ->filter(fn ($m) => $m->restaurant !== null);
 
         if ($memberships->isEmpty()) {
             return response()->json(['message' => 'No active restaurant associated with this user.'], 403);
         }
 
+        // Sync trial/period expiry for the primary restaurant from authoritative Subscription
         $first = $memberships->first();
         $restaurant = $first->restaurant;
+        $sub = Subscription::where('restaurant_id', $restaurant->id)->latest('id')->first();
 
-        // Check if 30-day free trial has expired without an active paid subscription
-        $isTrialExpired = false;
-        if ($restaurant->status === 'expired') {
-            $isTrialExpired = true;
-        } elseif ($restaurant->trial_ends_at && \Carbon\Carbon::parse($restaurant->trial_ends_at)->isPast()) {
-            $hasPaidSub = Subscription::where('restaurant_id', $restaurant->id)
-                ->where('status', 'active')
-                ->where('current_period_end', '>=', now())
-                ->exists();
-
-            if (!$hasPaidSub) {
-                if ($restaurant->status !== 'expired') {
-                    $restaurant->update(['status' => 'expired']);
-                }
-                $isTrialExpired = true;
-            }
-        }
-
-        if ($isTrialExpired) {
-            $user->tokens()->where('name', 'tableflow_auth_token')->delete();
-
-            return response()->json([
-                'message' => 'Subscription Pending: Your 30-day free trial has concluded. Please subscribe to your 1st-year package to continue accessing TableFlow QR.',
-                'subscription_pending' => true,
-                'restaurant' => [
-                    'id' => $restaurant->id,
-                    'name' => $restaurant->name,
-                    'slug' => $restaurant->slug,
-                    'trial_ends_at' => $restaurant->trial_ends_at,
-                ],
-                'pricing' => [
-                    'package_name' => '1st Year Software License & Setup',
-                    'base_price' => 5499.00,
-                    'gst_rate' => 18,
-                    'gst_amount' => 989.82,
-                    'total_amount' => 6488.82,
-                    'upi_id' => 'softrenixtechnologies@upi',
-                ],
-            ], 403);
+        if ($sub && $sub->status === 'trial' && $sub->trial_ends_at && Carbon::parse($sub->trial_ends_at)->isPast()) {
+            $sub->update(['status' => 'expired']);
+            $restaurant->update(['status' => 'expired']);
+        } elseif ($sub && $sub->status === 'active' && $sub->current_period_end && Carbon::parse($sub->current_period_end)->isPast()) {
+            $sub->update(['status' => 'expired']);
+            $restaurant->update(['status' => 'expired']);
         }
 
         return response()->json([
@@ -251,11 +334,13 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
+                'email_verified_at' => $user->email_verified_at,
                 'is_platform_admin' => false,
             ],
             'role' => $first->role,
-            'active_restaurant' => $restaurant,
-            'restaurants' => $memberships->map(function ($m) {
+            'active_restaurant' => $restaurant->fresh(),
+            'restaurants' => $memberships->values()->map(function ($m) {
                 return [
                     'id' => $m->restaurant->id,
                     'name' => $m->restaurant->name,
@@ -280,6 +365,8 @@ class AuthController extends Controller
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'phone' => $user->phone,
+                    'email_verified_at' => $user->email_verified_at,
                     'is_platform_admin' => true,
                 ],
                 'role' => 'super_admin',
@@ -292,26 +379,27 @@ class AuthController extends Controller
         $memberships = RestaurantUser::with('restaurant')
             ->where('user_id', $user->id)
             ->where('status', 'active')
-            ->get();
+            ->get()
+            ->filter(fn ($m) => $m->restaurant !== null);
 
-        $activeMembership = null;
-        if ($targetRestaurantId) {
-            $activeMembership = $memberships->firstWhere('restaurant_id', $targetRestaurantId);
-        }
-        if (!$activeMembership && $memberships->isNotEmpty()) {
-            $activeMembership = $memberships->first();
-        }
+        $activeMembership = $targetRestaurantId
+            ? $memberships->firstWhere('restaurant_id', (int) $targetRestaurantId)
+            : $memberships->first();
+
+        $activeMembership = $activeMembership ?? $memberships->first();
 
         return response()->json([
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
+                'email_verified_at' => $user->email_verified_at,
                 'is_platform_admin' => false,
             ],
-            'role' => $activeMembership ? $activeMembership->role : null,
-            'active_restaurant' => $activeMembership ? $activeMembership->restaurant : null,
-            'restaurants' => $memberships->map(function ($m) {
+            'role' => $activeMembership?->role,
+            'active_restaurant' => $activeMembership?->restaurant,
+            'restaurants' => $memberships->values()->map(function ($m) {
                 return [
                     'id' => $m->restaurant->id,
                     'name' => $m->restaurant->name,
@@ -324,11 +412,68 @@ class AuthController extends Controller
     }
 
     /**
-     * Logout and revoke tokens
+     * Update authenticated user's own profile
+     */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'name' => 'required|string|max:191',
+            'phone' => 'nullable|string|max:32',
+        ]);
+
+        $user->update($validated);
+
+        return response()->json([
+            'message' => 'Profile updated successfully.',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'email_verified_at' => $user->email_verified_at,
+                'is_platform_admin' => $user->is_platform_admin,
+            ],
+        ]);
+    }
+
+    /**
+     * Change authenticated user's password
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'current_password' => 'required|string',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        if (!Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Your current password does not match our records.'],
+            ]);
+        }
+
+        $user->update(['password' => Hash::make($validated['password'])]);
+
+        return response()->json(['message' => 'Password updated successfully.']);
+    }
+
+    /**
+     * Logout & revoke session/token
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        if ($user && $user->currentAccessToken() && method_exists($user->currentAccessToken(), 'delete')) {
+            $user->currentAccessToken()->delete();
+        }
+
+        if ($request->hasSession()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
 
         return response()->json(['message' => 'Logged out successfully.']);
     }

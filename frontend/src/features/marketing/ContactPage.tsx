@@ -1,53 +1,100 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Mail, Phone, MapPin } from 'lucide-react';
-import { TableFlowLogo } from '../../components/common/TableFlowLogo';
+import React, { useState } from 'react';
+import { Mail, MapPin, Send, CheckCircle2 } from 'lucide-react';
+import { MarketingLayout } from './MarketingLayout';
 
 export const ContactPage: React.FC = () => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !email.trim() || !message.trim()) return;
+    setSubmitted(true);
+  };
+
   return (
-    <div className="min-h-screen bg-canvas text-heading flex flex-col">
-      <header className="bg-forest-dark text-white py-4 px-6 border-b border-forest-light">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <Link to="/">
-            <TableFlowLogo variant="dark" size="sm" />
-          </Link>
-          <Link to="/register" className="px-4 py-1.5 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-bold rounded-lg">
-            Start Free Trial
-          </Link>
-        </div>
-      </header>
+    <MarketingLayout>
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+          <div className="space-y-4">
+            <span className="text-xs font-semibold uppercase tracking-wider text-terracotta">
+              Softrenix Technologies
+            </span>
+            <h1 className="text-3xl font-bold text-heading">Contact TableFlow Team</h1>
+            <p className="text-sm text-subtext leading-relaxed">
+              Questions about onboarding your restaurant, setting up multi-outlet Business accounts, or printing table QR standees? Reach out to our team.
+            </p>
 
-      <main className="max-w-4xl mx-auto px-4 py-16 flex-1 space-y-10">
-        <div className="text-center space-y-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-forest bg-forest/10 px-2.5 py-0.5 rounded-full inline-block">
-            Get In Touch
-          </span>
-          <h1 className="text-3xl font-extrabold text-heading">Softrenix Technologies</h1>
-          <p className="text-xs text-subtext">Engineering Beyond Boundaries • Hospitality Solutions Division</p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl border border-border p-6 shadow-card text-center space-y-2">
-            <Phone size={24} className="mx-auto text-forest" />
-            <h3 className="font-bold text-sm text-heading">Phone & WhatsApp</h3>
-            <p className="text-xs text-subtext">+91 11 4567 8900</p>
-            <p className="text-[10px] text-gray-400">Mon - Sat: 9:00 AM - 9:00 PM IST</p>
+            <div className="space-y-3 pt-2 text-sm text-heading">
+              <div className="flex items-center gap-3">
+                <Mail size={16} className="text-terracotta shrink-0" />
+                <span>support@softrenix.com</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <MapPin size={16} className="text-terracotta shrink-0" />
+                <span>Softrenix Technologies • India</span>
+              </div>
+            </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-border p-6 shadow-card text-center space-y-2">
-            <Mail size={24} className="mx-auto text-terracotta" />
-            <h3 className="font-bold text-sm text-heading">Email Support</h3>
-            <p className="text-xs text-subtext">support@softrenix.com</p>
-            <p className="text-[10px] text-gray-400">sales@softrenix.com</p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-border p-6 shadow-card text-center space-y-2">
-            <MapPin size={24} className="mx-auto text-emerald-600" />
-            <h3 className="font-bold text-sm text-heading">Corporate Office</h3>
-            <p className="text-xs text-subtext">Cyber City, Gurugram, Haryana, India</p>
+          <div className="bg-surface border border-border rounded-xl p-6 shadow-card">
+            {submitted ? (
+              <div className="py-10 text-center space-y-2">
+                <CheckCircle2 size={40} className="mx-auto text-status-success" />
+                <h2 className="text-lg font-bold text-heading">Inquiry Received</h2>
+                <p className="text-xs text-subtext">
+                  Thank you, {name}. Our team will respond to {email} shortly.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-heading block mb-1">Your Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Full name"
+                    className="w-full h-10 px-3 text-sm bg-canvas border border-border rounded-lg text-heading"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-heading block mb-1">Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@restaurant.com"
+                    className="w-full h-10 px-3 text-sm bg-canvas border border-border rounded-lg text-heading"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-heading block mb-1">Message</label>
+                  <textarea
+                    required
+                    rows={4}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Tell us about your restaurant and number of tables..."
+                    className="w-full p-3 text-sm bg-canvas border border-border rounded-lg text-heading"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-lg bg-forest hover:bg-forest-hover text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Send size={15} />
+                  <span>Send Message</span>
+                </button>
+              </form>
+            )}
           </div>
         </div>
-      </main>
-    </div>
+      </section>
+    </MarketingLayout>
   );
 };

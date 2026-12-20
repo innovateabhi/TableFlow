@@ -1,38 +1,78 @@
-import React, { useEffect, useState } from 'react';
-import { ChefHat, Clock, AlertTriangle, CheckCircle2, Play, Volume2, VolumeX, RefreshCw } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChefHat, Clock, Volume2, VolumeX, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
 import api from '../../services/api';
 import { KitchenTicket } from '../../types';
+import { useAuthStore } from '../../stores/authStore';
+import { playNotificationChime, unlockAudio } from '../../utils/sound';
+import { toast } from '../../components/common/Toast';
 
 export const KitchenPage: React.FC = () => {
-  const [tickets, setTickets] = useState<KitchenTicket[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { activeRestaurant } = useAuthStore();
+  const queryClient = useQueryClient();
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [counts, setCounts] = useState({ new: 0, preparing: 0, ready: 0 });
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const seenTicketIdsRef = useRef<Set<number> | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const fetchTickets = async () => {
-    try {
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ['kitchen-tickets', activeRestaurant?.id],
+    queryFn: async () => {
       const res = await api.get('/kitchen/tickets');
-      setTickets(res.data.tickets || []);
-      setCounts(res.data.counts || { new: 0, preparing: 0, ready: 0 });
-    } catch {
-      // handled
-    } finally {
-      setLoading(false);
+      return res.data;
+    },
+    refetchInterval: 8000,
+    refetchIntervalInBackground: false,
+  });
+
+  const tickets: KitchenTicket[] = data?.tickets || [];
+
+  // Deduplicated audible chime when genuinely new tickets arrive
+  useEffect(() => {
+    if (!data?.tickets) return;
+    const currentNewIds = tickets.filter((t) => t.status === 'new').map((t) => t.id);
+
+    if (seenTicketIdsRef.current === null) {
+      seenTicketIdsRef.current = new Set(currentNewIds);
+      return;
+    }
+
+    let hasUnseen = false;
+    for (const id of currentNewIds) {
+      if (!seenTicketIdsRef.current.has(id)) {
+        hasUnseen = true;
+        seenTicketIdsRef.current.add(id);
+      }
+    }
+
+    if (hasUnseen && soundEnabled) {
+      playNotificationChime();
+    }
+  }, [data, tickets, soundEnabled]);
+
+  const handleToggleSound = () => {
+    unlockAudio();
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    if (next) playNotificationChime();
+  };
+
+  const handleToggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      containerRef.current?.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
     }
   };
 
-  useEffect(() => {
-    fetchTickets();
-    const interval = setInterval(fetchTickets, 8000);
-    return () => clearInterval(interval);
-  }, []);
-
   const handleUpdateStatus = async (ticketId: number, nextStatus: string) => {
+    unlockAudio();
     try {
       await api.patch(`/kitchen/tickets/${ticketId}/status`, { status: nextStatus });
-      fetchTickets();
+      queryClient.invalidateQueries({ queryKey: ['kitchen-tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['pulse'] });
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Failed to update ticket');
+      toast.error(err.response?.data?.message || 'Failed to update ticket.');
     }
   };
 
@@ -41,60 +81,67 @@ export const KitchenPage: React.FC = () => {
   const readyTickets = tickets.filter((t) => t.status === 'ready');
 
   return (
-    <div className="space-y-4">
+    <div ref={containerRef} className={`space-y-4 ${isFullscreen ? 'bg-canvas p-6 min-h-screen overflow-y-auto' : ''}`}>
       {/* KDS Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-forest-dark text-white p-4 rounded-2xl shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#233228] dark:bg-[#242B26] text-white p-4 rounded-xl border border-border">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-terracotta flex items-center justify-center">
-            <ChefHat size={22} className="text-white" />
+          <div className="w-10 h-10 rounded-lg bg-terracotta flex items-center justify-center shrink-0">
+            <ChefHat size={20} className="text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white tracking-tight">
-              Kitchen Display System (KDS)
-            </h1>
-            <p className="text-xs text-gray-300">
-              Live prep station • {newTickets.length} New, {preparingTickets.length} In Progress, {readyTickets.length} Ready
+            <h1 className="text-lg font-bold text-white">Kitchen Display System (KDS)</h1>
+            <p className="text-xs text-gray-300 tabular-nums">
+              {newTickets.length} New • {preparingTickets.length} Preparing • {readyTickets.length} Ready
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
+            type="button"
+            onClick={handleToggleSound}
+            className={`flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border transition-colors ${
               soundEnabled
-                ? 'bg-forest border-forest-light text-white'
-                : 'bg-black/30 border-white/10 text-gray-400'
+                ? 'bg-forest border-white/20 text-white'
+                : 'bg-black/30 border-white/10 text-gray-300'
             }`}
           >
-            {soundEnabled ? <Volume2 size={14} className="text-emerald-400" /> : <VolumeX size={14} />}
-            <span>Sound Alerts {soundEnabled ? 'ON' : 'OFF'}</span>
+            {soundEnabled ? <Volume2 size={14} className="text-[#91AA87]" /> : <VolumeX size={14} />}
+            <span>Sound {soundEnabled ? 'ON' : 'OFF'}</span>
           </button>
 
           <button
-            onClick={fetchTickets}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-terracotta hover:bg-terracotta-hover text-white rounded-lg text-xs font-bold transition-all shadow-xs"
+            type="button"
+            onClick={handleToggleFullscreen}
+            className="flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 border border-white/10 text-white"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudio();
+              refetch();
+            }}
+            className="flex items-center gap-1.5 px-3 h-9 bg-terracotta hover:bg-terracotta-hover text-white rounded-lg text-xs font-semibold"
+          >
+            <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Kanban Ticket Columns */}
+      {/* Kanban Columns */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-        {/* Column 1: New Tickets */}
-        <div className="bg-canvas border border-border rounded-2xl p-3.5 space-y-3">
+        <div className="bg-surface-secondary border border-border rounded-xl p-3.5 space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-heading uppercase tracking-wider flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500 animate-ping" />
-              Incoming Orders
-            </span>
-            <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-bold text-heading uppercase tracking-wider">New Orders</span>
+            <span className="text-xs font-bold bg-blue-500/15 text-blue-600 dark:text-blue-300 px-2 py-0.5 rounded-full tabular-nums">
               {newTickets.length}
             </span>
           </div>
-
           <div className="space-y-3">
             {newTickets.map((ticket) => (
               <TicketCard
@@ -111,18 +158,13 @@ export const KitchenPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Column 2: In Preparation */}
-        <div className="bg-canvas border border-border rounded-2xl p-3.5 space-y-3">
+        <div className="bg-surface-secondary border border-border rounded-xl p-3.5 space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-heading uppercase tracking-wider flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              Preparing on Stove
-            </span>
-            <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-bold text-heading uppercase tracking-wider">Preparing</span>
+            <span className="text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full tabular-nums">
               {preparingTickets.length}
             </span>
           </div>
-
           <div className="space-y-3">
             {preparingTickets.map((ticket) => (
               <TicketCard
@@ -139,25 +181,20 @@ export const KitchenPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Column 3: Ready to Serve */}
-        <div className="bg-canvas border border-border rounded-2xl p-3.5 space-y-3">
+        <div className="bg-surface-secondary border border-border rounded-xl p-3.5 space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-heading uppercase tracking-wider flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Ready for Pickup
-            </span>
-            <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-bold text-heading uppercase tracking-wider">Ready for Pickup</span>
+            <span className="text-xs font-bold bg-emerald-500/15 text-status-success px-2 py-0.5 rounded-full tabular-nums">
               {readyTickets.length}
             </span>
           </div>
-
           <div className="space-y-3">
             {readyTickets.map((ticket) => (
               <TicketCard
                 key={ticket.id}
                 ticket={ticket}
                 actionLabel="Complete Ticket"
-                actionColor="bg-forest hover:bg-forest-light text-white"
+                actionColor="bg-forest hover:bg-forest-hover text-white"
                 onAction={() => handleUpdateStatus(ticket.id, 'completed')}
               />
             ))}
@@ -183,54 +220,49 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, actionLabel, actionColo
   const isWarning = ticket.elapsed_minutes >= 12;
 
   return (
-    <div className={`bg-white rounded-xl border p-4 shadow-card transition-all ${
-      isUrgent ? 'border-status-error/80 ring-1 ring-status-error' : isWarning ? 'border-amber-400' : 'border-border'
-    }`}>
-      {/* Top Header */}
+    <div
+      className={`bg-surface rounded-xl border p-4 shadow-card ${
+        isUrgent ? 'border-status-error ring-1 ring-status-error' : isWarning ? 'border-amber-500' : 'border-border'
+      }`}
+    >
       <div className="flex items-center justify-between border-b border-border pb-2.5 mb-2.5">
         <div>
           <span className="text-sm font-bold text-heading block">
             Table {ticket.order.table_number}
           </span>
-          <span className="text-[10px] text-subtext">
-            Ticket #{ticket.ticket_number} • {ticket.order.order_number}
+          <span className="text-[11px] text-subtext">
+            #{ticket.ticket_number} • {ticket.order.order_number}
           </span>
         </div>
 
-        {/* Elapsed Timer badge */}
-        <div className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold ${
-          isUrgent
-            ? 'bg-rose-100 text-status-error animate-pulse'
-            : isWarning
-            ? 'bg-amber-100 text-amber-800'
-            : 'bg-canvas text-subtext'
-        }`}>
+        <div
+          className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold tabular-nums ${
+            isUrgent
+              ? 'bg-rose-500/15 text-status-error'
+              : isWarning
+              ? 'bg-amber-500/15 text-status-warning'
+              : 'bg-canvas text-subtext'
+          }`}
+        >
           <Clock size={12} />
           <span>{ticket.elapsed_minutes}m</span>
         </div>
       </div>
 
-      {/* Items List */}
       <div className="space-y-2 mb-3">
         {ticket.order.items.map((it) => (
           <div key={it.id} className="text-xs">
             <div className="flex items-start justify-between font-bold text-heading">
               <span>
-                <span className="text-forest mr-1 text-sm font-extrabold">{it.quantity}x</span> {it.name}
+                <span className="text-forest dark:text-sage mr-1 font-extrabold">{it.quantity}x</span> {it.name}
               </span>
-              {it.variant && (
-                <span className="text-[10px] text-subtext font-normal">({it.variant})</span>
-              )}
+              {it.variant && <span className="text-[11px] text-subtext font-normal">({it.variant})</span>}
             </div>
-
             {it.addons && it.addons.length > 0 && (
-              <p className="text-[10px] text-terracotta ml-5">
-                + {it.addons.join(', ')}
-              </p>
+              <p className="text-[11px] text-terracotta ml-5">+ {it.addons.join(', ')}</p>
             )}
-
             {it.notes && (
-              <p className="text-[10px] text-amber-700 bg-amber-50 rounded px-1.5 py-0.5 mt-0.5 ml-5 italic">
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 rounded px-2 py-0.5 mt-1 ml-5 italic">
                 Note: {it.notes}
               </p>
             )}
@@ -239,15 +271,15 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, actionLabel, actionColo
       </div>
 
       {ticket.order.notes && (
-        <div className="p-2 rounded-lg bg-rose-50 border border-rose-100 text-[10px] text-status-error mb-3 font-semibold">
-          Customer Note: {ticket.order.notes}
+        <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-[11px] text-status-error mb-3 font-semibold">
+          Order Note: {ticket.order.notes}
         </div>
       )}
 
-      {/* Action Button */}
       <button
+        type="button"
         onClick={onAction}
-        className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition-all shadow-xs ${actionColor}`}
+        className={`w-full h-10 px-3 rounded-lg text-xs font-semibold transition-colors ${actionColor}`}
       >
         {actionLabel}
       </button>
