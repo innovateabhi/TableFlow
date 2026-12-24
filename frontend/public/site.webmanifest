@@ -1,0 +1,21 @@
+{
+  "name": "TableFlow — By Softrenix Technologies",
+  "short_name": "TableFlow",
+  "description": "Multi-tenant restaurant QR ordering, kitchen display, POS billing and management SaaS for Indian hospitality businesses.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FBF7EF",
+  "theme_color": "#C77928",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

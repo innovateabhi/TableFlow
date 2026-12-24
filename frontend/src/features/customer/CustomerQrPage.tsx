@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search,
   ShoppingBag,
@@ -22,6 +23,8 @@ import { CartDrawer } from './CartDrawer';
 import { WaiterCallModal } from './WaiterCallModal';
 import { updateBrowserBranding } from '../../utils/branding';
 import { ThemeSelector } from '../../components/common/ThemeSelector';
+import { MenuSkeletonGrid } from '../../components/common/Skeleton';
+import { TRANSITION_FAST } from '../../utils/motion';
 
 export const CustomerQrPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -80,9 +83,9 @@ export const CustomerQrPage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4">
-        <div className="w-10 h-10 rounded-full border-2 border-terracotta border-t-transparent animate-spin mb-3" />
-        <p className="text-sm font-medium text-heading">Loading table menu...</p>
+      <div className="min-h-screen bg-canvas p-4 max-w-md mx-auto space-y-4">
+        <div className="h-14 rounded-xl bg-surface border border-border animate-pulse motion-reduce:animate-none" />
+        <MenuSkeletonGrid count={5} />
       </div>
     );
   }
@@ -219,24 +222,34 @@ export const CustomerQrPage: React.FC = () => {
 
             {/* Category Pills */}
             <div className="flex items-center gap-2 overflow-x-auto pb-2.5 mb-4 no-scrollbar border-b border-border">
-              {categories.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory(c.id);
-                    const el = document.getElementById(`category-${c.id}`);
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full transition-colors ${
-                    activeCategory === c.id
-                      ? 'bg-terracotta text-white'
-                      : 'bg-surface text-heading border border-border hover:bg-surface-secondary'
-                  }`}
-                >
-                  {c.name}
-                </button>
-              ))}
+              {categories.map((c) => {
+                const isActive = activeCategory === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveCategory(c.id);
+                      const el = document.getElementById(`category-${c.id}`);
+                      if (el) el.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className={`relative shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full transition-colors ${
+                      isActive
+                        ? 'text-white'
+                        : 'bg-surface text-heading border border-border hover:bg-surface-secondary'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="customer-cat-pill"
+                        transition={TRANSITION_FAST}
+                        className="absolute inset-0 bg-terracotta rounded-full"
+                      />
+                    )}
+                    <span className="relative z-10">{c.name}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Dish List */}
@@ -262,37 +275,43 @@ export const CustomerQrPage: React.FC = () => {
                       <div
                         key={item.id}
                         onClick={() => setSelectedItem(item)}
-                        className="bg-surface border border-border rounded-xl p-3.5 shadow-subtle flex justify-between gap-3 cursor-pointer hover:border-forest/40 transition-colors"
+                        className="bg-surface border border-border rounded-xl p-3.5 shadow-subtle flex justify-between gap-3.5 cursor-pointer hover:border-forest/40 transition-colors"
                       >
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <DietaryIcon type={item.food_type} size={13} />
-                            <h3 className="text-sm font-bold text-heading truncate">{item.name}</h3>
+                        <div className="flex-1 min-w-0 flex flex-col justify-between space-y-1.5">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <DietaryIcon type={item.food_type} size={13} />
+                              <h3 className="text-sm sm:text-base font-bold text-heading truncate">{item.name}</h3>
+                            </div>
+                            {item.description && (
+                              <p className="text-xs text-subtext line-clamp-2 mt-1 leading-relaxed">{item.description}</p>
+                            )}
                           </div>
-                          {item.description && (
-                            <p className="text-xs text-subtext line-clamp-2">{item.description}</p>
-                          )}
                           <div className="flex items-center gap-3 pt-1">
-                            <span className="text-sm font-bold text-forest dark:text-sage tabular-nums">
+                            <span className="text-sm sm:text-base font-bold text-heading tabular-nums">
                               {formatCurrency(item.base_price)}
                             </span>
                             {item.prep_time_minutes > 0 && (
                               <span className="text-[11px] text-subtext inline-flex items-center gap-1">
                                 <Clock size={11} />
-                                {item.prep_time_minutes}m
+                                {item.prep_time_minutes} min
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex flex-col items-end justify-between shrink-0 gap-2">
-                          {item.image_url && (
+                        <div className="flex flex-col items-center shrink-0 gap-2">
+                          {item.image_url ? (
                             <img
                               src={item.image_url}
                               alt={item.name}
                               loading="lazy"
-                              className="w-20 h-20 rounded-lg object-cover border border-border bg-canvas"
+                              className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl object-cover border border-border bg-canvas"
                             />
+                          ) : (
+                            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-border bg-surface-secondary flex items-center justify-center text-subtext/60">
+                              <Utensils size={24} />
+                            </div>
                           )}
                           <button
                             type="button"
@@ -301,9 +320,9 @@ export const CustomerQrPage: React.FC = () => {
                               e.stopPropagation();
                               setSelectedItem(item);
                             }}
-                            className="h-9 px-4 rounded-lg bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold disabled:opacity-40 transition-colors"
+                            className="w-24 sm:w-28 h-9 rounded-lg bg-terracotta hover:bg-terracotta-hover text-white text-xs font-bold disabled:opacity-40 transition-all duration-150 active:scale-[0.97]"
                           >
-                            {item.is_available ? 'Add' : 'Sold Out'}
+                            {item.is_available ? '+ Add' : 'Sold Out'}
                           </button>
                         </div>
                       </div>
@@ -447,14 +466,16 @@ export const CustomerQrPage: React.FC = () => {
             className="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-terracotta"
           >
             <Bell size={18} />
-            <span>Call Staff</span>
+            <span>Assistance</span>
           </button>
         </div>
       </nav>
 
-      {selectedItem && (
-        <DishDetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />
-      )}
+      <AnimatePresence>
+        {selectedItem && (
+          <DishDetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />
+        )}
+      </AnimatePresence>
 
       <CartDrawer
         isOpen={isCartOpen}
@@ -471,6 +492,8 @@ export const CustomerQrPage: React.FC = () => {
           tableId={table.id}
           tableNumber={table.table_number}
           sessionCode={session.session_code}
+          assistanceEnabled={restaurant.assistance_enabled ?? true}
+          disabledTypes={restaurant.assistance_config?.disabled_types || []}
         />
       )}
     </div>

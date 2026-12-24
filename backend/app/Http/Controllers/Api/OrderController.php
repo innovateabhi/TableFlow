@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Ingredient;
+use App\Models\InventoryMovement;
 use App\Models\KitchenTicket;
+use App\Models\MenuItemRecipe;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
@@ -124,6 +127,48 @@ class OrderController extends Controller
                     $ticket->update(['status' => 'ready', 'ready_at' => now()]);
                 } elseif ($newStatus === 'served' || $newStatus === 'cancelled') {
                     $ticket->update(['status' => 'completed', 'completed_at' => now()]);
+                }
+            }
+
+            // Recipe-based inventory deduction once when order enters 'preparing'
+            if ($newStatus === 'preparing') {
+                $alreadyDeducted = InventoryMovement::where('restaurant_id', $restaurant->id)
+                    ->where('reference_type', 'Order')
+                    ->where('reference_id', $order->id)
+                    ->where('type', 'consumption')
+                    ->exists();
+
+                if (!$alreadyDeducted) {
+                    $order->load('items');
+                    foreach ($order->items as $orderItem) {
+                        $recipes = MenuItemRecipe::where('restaurant_id', $restaurant->id)
+                            ->where('menu_item_id', $orderItem->menu_item_id)
+                            ->get();
+
+                        foreach ($recipes as $rec) {
+                            $ing = Ingredient::where('restaurant_id', $restaurant->id)
+                                ->lockForUpdate()
+                                ->find($rec->ingredient_id);
+                            if (!$ing) continue;
+
+                            $consume = round((float) $rec->quantity_required * (int) $orderItem->quantity, 3);
+                            $nextBal = max(0, round((float) $ing->current_stock - $consume, 3));
+                            $ing->update(['current_stock' => $nextBal]);
+
+                            InventoryMovement::create([
+                                'restaurant_id' => $restaurant->id,
+                                'ingredient_id' => $ing->id,
+                                'type' => 'consumption',
+                                'quantity' => -$consume,
+                                'balance_after' => $nextBal,
+                                'reference_type' => 'Order',
+                                'reference_id' => $order->id,
+                                'notes' => "Auto-deducted for {$order->order_number} ({$orderItem->item_name})",
+                                'created_by' => $user->id,
+                                'created_at' => now(),
+                            ]);
+                        }
+                    }
                 }
             }
         });

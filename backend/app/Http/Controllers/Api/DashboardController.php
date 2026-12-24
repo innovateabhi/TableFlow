@@ -32,12 +32,22 @@ class DashboardController extends Controller
         $pendingCalls = WaiterRequest::where('restaurant_id', $restaurant->id)
             ->where('status', 'pending')
             ->count();
+        $urgentAssistanceCount = WaiterRequest::where('restaurant_id', $restaurant->id)
+            ->where('status', 'pending')
+            ->where('priority', 'critical')
+            ->count();
+        $billRequestsCount = WaiterRequest::where('restaurant_id', $restaurant->id)
+            ->where('status', 'pending')
+            ->where('request_type', 'request_bill')
+            ->count();
         $latestOrderAt = Order::where('restaurant_id', $restaurant->id)->max('updated_at');
 
         return response()->json([
             'pending_orders' => $pendingOrders,
             'active_kitchen_tickets' => $activeKitchen,
             'pending_waiter_calls' => $pendingCalls,
+            'urgent_assistance_count' => $urgentAssistanceCount,
+            'bill_requests_count' => $billRequestsCount,
             'latest_order_at' => $latestOrderAt,
         ]);
     }

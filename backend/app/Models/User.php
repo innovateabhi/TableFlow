@@ -17,6 +17,7 @@ class User extends Authenticatable
         'phone',
         'password',
         'is_platform_admin',
+        'admin_role',
         'is_active',
         'email_verified_at',
     ];

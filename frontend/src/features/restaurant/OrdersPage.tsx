@@ -100,7 +100,7 @@ export const OrdersPage: React.FC = () => {
 
         <button
           onClick={fetchOrders}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-border text-heading rounded-lg text-xs font-semibold hover:bg-canvas shadow-xs self-start"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border text-heading rounded-lg text-xs font-semibold hover:bg-canvas shadow-xs self-start"
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           <span>Refresh Feed</span>
@@ -117,7 +117,7 @@ export const OrdersPage: React.FC = () => {
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                 statusFilter === st.key
                   ? 'bg-forest text-white shadow-xs'
-                  : 'bg-white border border-border text-subtext hover:bg-canvas'
+                  : 'bg-surface border border-border text-subtext hover:bg-canvas'
               }`}
             >
               {st.label}
@@ -132,7 +132,7 @@ export const OrdersPage: React.FC = () => {
             placeholder="Search order #, table, customer..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 bg-white border border-border rounded-lg text-xs text-heading focus:outline-none focus:ring-2 focus:ring-forest shadow-xs"
+            className="w-full pl-9 pr-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-heading focus:outline-none focus:ring-2 focus:ring-forest shadow-xs"
           />
         </div>
       </div>
@@ -274,7 +274,7 @@ export const OrdersPage: React.FC = () => {
                         {order.payment_status !== 'paid' && (
                           <button
                             onClick={() => setSettlingOrder(order)}
-                            className="px-2.5 py-1 bg-white border border-border text-heading rounded-md text-[11px] font-semibold hover:bg-canvas"
+                            className="px-2.5 py-1 bg-surface border border-border text-heading rounded-md text-[11px] font-semibold hover:bg-canvas"
                           >
                             Settle Bill
                           </button>
@@ -311,7 +311,7 @@ export const OrdersPage: React.FC = () => {
                     className={`py-2 text-xs font-bold uppercase rounded-lg border transition-all ${
                       paymentMethod === m
                         ? 'border-forest bg-forest text-white'
-                        : 'border-border bg-white text-heading hover:bg-canvas'
+                        : 'border-border bg-surface text-heading hover:bg-canvas'
                     }`}
                   >
                     {m}

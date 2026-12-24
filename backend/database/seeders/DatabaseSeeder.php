@@ -811,7 +811,7 @@ class DatabaseSeeder extends Seeder
             'entity_type' => 'Restaurant',
             'entity_id' => $restaurant->id,
             'ip_address' => '127.0.0.1',
-            'details' => ['message' => 'Self-service registration completed with 30-day trial activated.'],
+            'details' => ['message' => 'Self-service registration completed with 14-day trial activated.'],
         ]);
     }
 }

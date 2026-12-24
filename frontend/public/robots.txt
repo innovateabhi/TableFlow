@@ -1,0 +1,34 @@
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /how-it-works
+Allow: /pricing
+Allow: /contact
+Allow: /support
+Allow: /legal
+Allow: /privacy-policy
+Allow: /privacy
+Allow: /terms
+Allow: /refund-policy
+Allow: /subscription-policy
+Allow: /cookie-policy
+Allow: /acceptable-use
+Allow: /customer-ordering-terms
+Allow: /data-processing-agreement
+Allow: /data-retention
+Allow: /support-policy
+Allow: /security
+Allow: /grievance
+
+Disallow: /app/
+Disallow: /admin/
+Disallow: /q/
+Disallow: /r/
+Disallow: /onboarding
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /api/
+
+Sitemap: https://tableflow.softrenix.com/sitemap.xml

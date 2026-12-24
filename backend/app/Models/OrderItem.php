@@ -20,6 +20,8 @@ class OrderItem extends Model
         'addons_total',
         'subtotal',
         'notes',
+        'kitchen_status',
+        'kitchen_station',
     ];
 
     protected $casts = [

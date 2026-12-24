@@ -453,16 +453,23 @@ class PublicQrController extends Controller
     }
 
     /**
-     * Customer waiter call request (Session-verified)
+     * Customer table assistance request (Session-verified, idempotent & duplicate-safe)
      */
     public function submitWaiterRequest(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'session_code' => 'required|string',
             'table_id' => 'nullable|integer',
-            'request_type' => 'required|in:call_waiter,request_water,request_bill,general_assistance',
+            'request_type' => 'required|string|max:40',
             'notes' => 'nullable|string|max:200',
+            'idempotency_key' => 'nullable|string|max:80',
         ]);
+
+        $normalizedType = strtolower(trim($validated['request_type']));
+        $allowedTypes = ['call_waiter', 'request_water', 'request_bill', 'urgent_assistance', 'general_assistance'];
+        if (!in_array($normalizedType, $allowedTypes, true)) {
+            return response()->json(['message' => 'Invalid assistance request type.'], 422);
+        }
 
         $session = TableSession::where('session_code', $validated['session_code'])
             ->where('status', 'active')
@@ -472,32 +479,149 @@ class PublicQrController extends Controller
             return response()->json(['message' => 'Table mismatch for this dining session.'], 403);
         }
 
-        $recentPending = WaiterRequest::where('table_id', $session->table_id)
-            ->where('request_type', $validated['request_type'])
-            ->where('status', 'pending')
-            ->where('created_at', '>=', now()->subSeconds(30))
-            ->first();
+        $restaurant = Restaurant::findOrFail($session->restaurant_id);
+        if ($restaurant->assistance_enabled === false) {
+            return response()->json(['message' => 'Table assistance is currently disabled by the restaurant.'], 403);
+        }
 
-        if ($recentPending) {
+        $config = $restaurant->assistance_config ?? [];
+        if (!empty($config['disabled_types']) && is_array($config['disabled_types']) && in_array($normalizedType, $config['disabled_types'], true)) {
+            return response()->json(['message' => 'This assistance option is currently disabled.'], 403);
+        }
+
+        if (!empty($validated['idempotency_key'])) {
+            $byKey = WaiterRequest::where('table_session_id', $session->id)
+                ->where('idempotency_key', $validated['idempotency_key'])
+                ->first();
+            if ($byKey) {
+                return response()->json([
+                    'success' => true,
+                    'duplicate' => true,
+                    'message' => 'Request sent. Our staff will assist you shortly.',
+                    'request' => $byKey,
+                ], 200);
+            }
+        }
+
+        $isUrgent = $normalizedType === 'urgent_assistance';
+        $cooldownSeconds = (int) ($config['cooldown_seconds'] ?? 30);
+
+        // Prevent duplicate identical pending requests on the same table
+        $existingPendingQuery = WaiterRequest::where('table_id', $session->table_id)
+            ->where('request_type', $normalizedType)
+            ->whereIn('status', ['pending', 'acknowledged']);
+
+        if (!$isUrgent && $cooldownSeconds > 0) {
+            $existingPendingQuery->where('created_at', '>=', now()->subSeconds(max(30, $cooldownSeconds)));
+        }
+
+        $existingPending = $existingPendingQuery->first();
+        if ($existingPending) {
             return response()->json([
-                'message' => 'Your request is already pending with our service team.',
-                'request' => $recentPending,
+                'success' => true,
+                'duplicate' => true,
+                'message' => $existingPending->status === 'acknowledged'
+                    ? 'A staff member has acknowledged your request.'
+                    : 'Request sent. Our staff will assist you shortly.',
+                'request' => $existingPending,
             ], 200);
         }
 
+        $priority = $isUrgent ? 'critical' : ($normalizedType === 'request_bill' ? 'high' : 'normal');
+
+        // Assign to first active waiter if available
+        $assignedWaiterId = \App\Models\RestaurantUser::where('restaurant_id', $session->restaurant_id)
+            ->where('role', 'waiter')
+            ->where('status', 'active')
+            ->value('user_id');
+
         $waiterRequest = WaiterRequest::create([
             'restaurant_id' => $session->restaurant_id,
+            'outlet_id' => $session->restaurant_id,
             'table_id' => $session->table_id,
             'table_session_id' => $session->id,
-            'request_type' => $validated['request_type'],
+            'request_type' => $normalizedType,
+            'priority' => $priority,
             'status' => 'pending',
             'notes' => $validated['notes'] ?? null,
+            'idempotency_key' => $validated['idempotency_key'] ?? null,
+            'assigned_to' => $assignedWaiterId,
         ]);
+
+        // Bill request updates table status for cashier visibility without charging or closing session
+        if ($normalizedType === 'request_bill') {
+            RestaurantTable::where('id', $session->table_id)->update(['status' => 'awaiting_service']);
+        }
+
+        // Create restaurant-scoped staff notification
+        if (class_exists(\App\Models\Notification::class)) {
+            $tableNum = $session->table?->table_number ?? "Table #{$session->table_id}";
+            $titleMap = [
+                'call_waiter' => "Waiter Call • {$tableNum}",
+                'request_water' => "Water Request • {$tableNum}",
+                'request_bill' => "Bill Requested • {$tableNum}",
+                'urgent_assistance' => "URGENT Assistance • {$tableNum}",
+                'general_assistance' => "Table Assistance • {$tableNum}",
+            ];
+            \App\Models\Notification::create([
+                'restaurant_id' => $session->restaurant_id,
+                'type' => $normalizedType,
+                'title' => $titleMap[$normalizedType] ?? "Assistance • {$tableNum}",
+                'message' => $validated['notes'] ?? 'Customer requested table assistance.',
+                'is_read' => false,
+            ]);
+        }
 
         return response()->json([
             'success' => true,
-            'message' => 'Assistance requested. A team member is on the way!',
+            'message' => 'Request sent. Our staff will assist you shortly.',
             'request' => $waiterRequest,
         ], 201);
+    }
+
+    /**
+     * Customer request tracking for active table session
+     */
+    public function getSessionAssistance(string $sessionCode): JsonResponse
+    {
+        $session = TableSession::where('session_code', $sessionCode)
+            ->where('status', 'active')
+            ->firstOrFail();
+
+        $requests = WaiterRequest::where('table_session_id', $session->id)
+            ->orderBy('created_at', 'desc')
+            ->limit(15)
+            ->get();
+
+        return response()->json(['requests' => $requests]);
+    }
+
+    /**
+     * Cancel a pending non-critical assistance request
+     */
+    public function cancelWaiterRequest(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'session_code' => 'required|string',
+        ]);
+
+        $session = TableSession::where('session_code', $validated['session_code'])
+            ->where('status', 'active')
+            ->firstOrFail();
+
+        $waiterReq = WaiterRequest::where('table_session_id', $session->id)->findOrFail($id);
+        if ($waiterReq->status !== 'pending') {
+            return response()->json(['message' => 'Only pending requests can be cancelled.'], 422);
+        }
+        if ($waiterReq->priority === 'critical') {
+            return response()->json(['message' => 'Urgent requests must be acknowledged by staff.'], 422);
+        }
+
+        $waiterReq->update(['status' => 'cancelled']);
+
+        return response()->json([
+            'message' => 'Request cancelled.',
+            'request' => $waiterReq,
+        ]);
     }
 }

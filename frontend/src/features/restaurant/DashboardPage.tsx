@@ -13,6 +13,7 @@ import {
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
 import api from '../../services/api';
 import { Card } from '../../components/common/Card';
+import { DashboardSkeleton } from '../../components/common/Skeleton';
 import { formatCurrency, formatDateTime, getOrderStatusBadge } from '../../utils/format';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
@@ -31,12 +32,7 @@ export const DashboardPage: React.FC = () => {
   });
 
   if (isLoading) {
-    return (
-      <div className="py-20 text-center">
-        <div className="w-9 h-9 border-2 border-forest dark:border-sage border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-xs text-subtext font-semibold">Loading restaurant metrics...</p>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   const kpis = data?.kpis || {};
@@ -188,7 +184,13 @@ export const DashboardPage: React.FC = () => {
                   <YAxis stroke="#888888" fontSize={11} tickLine={false} />
                   <Tooltip
                     formatter={(val: any) => [formatCurrency(val), 'Sales']}
-                    contentStyle={{ borderRadius: '12px', border: '1px solid #E5E7E4', fontSize: '12px' }}
+                    contentStyle={{
+                      backgroundColor: 'var(--color-surface)',
+                      color: 'var(--color-heading)',
+                      borderRadius: '12px',
+                      border: '1px solid var(--color-border)',
+                      fontSize: '12px',
+                    }}
                   />
                   <Area
                     type="monotone"

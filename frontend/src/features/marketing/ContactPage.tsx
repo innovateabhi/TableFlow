@@ -1,17 +1,33 @@
 import React, { useState } from 'react';
 import { Mail, MapPin, Send, CheckCircle2 } from 'lucide-react';
 import { MarketingLayout } from './MarketingLayout';
+import api from '../../services/api';
+import { toast } from '../../components/common/Toast';
 
 export const ContactPage: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) return;
-    setSubmitted(true);
+    try {
+      setSubmitting(true);
+      await api.post('/public/leads', {
+        type: 'contact',
+        name: name.trim(),
+        email: email.trim(),
+        message: message.trim(),
+      });
+      setSubmitted(true);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to submit enquiry.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -85,10 +101,11 @@ export const ContactPage: React.FC = () => {
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-forest hover:bg-forest-hover text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  disabled={submitting}
+                  className="w-full py-2.5 rounded-lg bg-forest hover:bg-forest-hover text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
                   <Send size={15} />
-                  <span>Send Message</span>
+                  <span>{submitting ? 'Sending...' : 'Send Message'}</span>
                 </button>
               </form>
             )}

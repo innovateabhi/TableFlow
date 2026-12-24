@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Settings,
   Users,
@@ -45,6 +46,17 @@ export const SettingsPage: React.FC = () => {
   const [taxPercentage, setTaxPercentage] = useState('5.0');
   const [serviceCharge, setServiceCharge] = useState('0.0');
   const [orderActive, setOrderActive] = useState(true);
+  const [assistanceEnabled, setAssistanceEnabled] = useState(true);
+  const [disabledAssistanceTypes, setDisabledAssistanceTypes] = useState<string[]>([]);
+  const [cooldownSeconds, setCooldownSeconds] = useState('45');
+  const [escalationMinutes, setEscalationMinutes] = useState('5');
+  const [assistanceAnalytics, setAssistanceAnalytics] = useState<{
+    total_30d: number;
+    pending_now: number;
+    urgent_30d: number;
+    avg_ack_seconds: number;
+    by_type?: Record<string, number>;
+  } | null>(null);
 
   // Staff Modal
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
@@ -71,6 +83,13 @@ export const SettingsPage: React.FC = () => {
       setTaxPercentage(String(r.tax_percentage || 5.0));
       setServiceCharge(String(r.service_charge_percentage || 0.0));
       setOrderActive(Boolean(r.is_order_acceptance_active));
+      setAssistanceEnabled(r.assistance_enabled !== false);
+      setDisabledAssistanceTypes(r.assistance_config?.disabled_types || []);
+      setCooldownSeconds(String(r.assistance_config?.cooldown_seconds ?? 45));
+      setEscalationMinutes(String(r.assistance_config?.escalation_minutes ?? 5));
+      if (res.data.assistance_analytics) {
+        setAssistanceAnalytics(res.data.assistance_analytics);
+      }
       setLogoUrl(r.logo_url || '');
 
       // Sync active restaurant in auth store
@@ -198,6 +217,12 @@ export const SettingsPage: React.FC = () => {
         tax_percentage: parseFloat(taxPercentage) || 0,
         service_charge_percentage: parseFloat(serviceCharge) || 0,
         is_order_acceptance_active: orderActive,
+        assistance_enabled: assistanceEnabled,
+        assistance_config: {
+          disabled_types: disabledAssistanceTypes,
+          cooldown_seconds: Math.max(10, parseInt(cooldownSeconds, 10) || 45),
+          escalation_minutes: Math.max(1, parseInt(escalationMinutes, 10) || 5),
+        },
         logo_url: logoUrl || undefined,
       });
 
@@ -251,7 +276,24 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleToggleStaffStatus = async (s: any) => {
+    const nextStatus = s.status === 'active' ? 'suspended' : 'active';
+    try {
+      await api.put(`/settings/staff/${s.id}`, { status: nextStatus });
+      fetchSettings();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to update staff status');
+    }
+  };
+
   const staff = data?.staff || [];
+  const staffUsage = data?.staff_usage;
+  const anyLimitReached =
+    staffUsage &&
+    ((staffUsage.waiter_kitchen_limit !== null &&
+      staffUsage.waiter_kitchen_used >= staffUsage.waiter_kitchen_limit) ||
+      (staffUsage.cashier_limit !== null && staffUsage.cashier_used >= staffUsage.cashier_limit) ||
+      (staffUsage.manager_limit !== null && staffUsage.manager_used >= staffUsage.manager_limit));
 
   return (
     <div className="space-y-6">
@@ -362,7 +404,7 @@ export const SettingsPage: React.FC = () => {
                       type="button"
                       disabled={uploadingLogo || !logoInputUrl.trim()}
                       onClick={handleApplyLogoUrl}
-                      className="px-3 py-2 bg-white border border-border hover:bg-canvas text-heading text-xs font-bold rounded-lg transition-colors shadow-xs disabled:opacity-50"
+                      className="px-3 py-2 bg-surface border border-border hover:bg-canvas text-heading text-xs font-bold rounded-lg transition-colors shadow-xs disabled:opacity-50"
                     >
                       Apply URL
                     </button>
@@ -521,6 +563,109 @@ export const SettingsPage: React.FC = () => {
               Save All Settings
             </button>
           </Card>
+
+          {/* Table Assistance Configuration & Analytics */}
+          <Card className="space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <div>
+                <h3 className="text-sm font-bold text-heading">Customer Table Assistance</h3>
+                <p className="text-[11px] text-subtext">Configure QR menu assistance options, duplicate cooldown &amp; response analytics</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={assistanceEnabled}
+                onChange={(e) => setAssistanceEnabled(e.target.checked)}
+                className="w-4 h-4 text-forest rounded focus:ring-forest cursor-pointer"
+              />
+            </div>
+
+            {assistanceAnalytics && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-2.5 rounded-xl bg-canvas border border-border">
+                  <span className="text-[10px] text-subtext block">30d Requests</span>
+                  <span className="text-sm font-bold text-heading tabular-nums">{assistanceAnalytics.total_30d}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-canvas border border-border">
+                  <span className="text-[10px] text-subtext block">Pending Now</span>
+                  <span className="text-sm font-bold text-terracotta tabular-nums">{assistanceAnalytics.pending_now}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-canvas border border-border">
+                  <span className="text-[10px] text-subtext block">Urgent (30d)</span>
+                  <span className="text-sm font-bold text-red-600 dark:text-red-400 tabular-nums">{assistanceAnalytics.urgent_30d}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-canvas border border-border">
+                  <span className="text-[10px] text-subtext block">Avg Ack Time</span>
+                  <span className="text-sm font-bold text-heading tabular-nums">{assistanceAnalytics.avg_ack_seconds}s</span>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-heading block mb-1">Duplicate Cooldown (seconds)</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={600}
+                  value={cooldownSeconds}
+                  onChange={(e) => setCooldownSeconds(e.target.value)}
+                  className="w-full text-xs p-2 bg-canvas border border-border rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-heading block mb-1">Escalation Threshold (minutes)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={escalationMinutes}
+                  onChange={(e) => setEscalationMinutes(e.target.value)}
+                  className="w-full text-xs p-2 bg-canvas border border-border rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div>
+              <span className="text-xs font-semibold text-heading block mb-2">Enabled Request Types</span>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { key: 'call_waiter', label: 'Call Waiter' },
+                  { key: 'request_water', label: 'Request Water' },
+                  { key: 'request_bill', label: 'Request Bill' },
+                  { key: 'urgent_assistance', label: 'Urgent Assistance' },
+                ].map((opt) => {
+                  const enabled = !disabledAssistanceTypes.includes(opt.key);
+                  return (
+                    <label
+                      key={opt.key}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-canvas border border-border text-xs cursor-pointer"
+                    >
+                      <span className="font-medium text-heading">{opt.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setDisabledAssistanceTypes((prev) => prev.filter((t) => t !== opt.key));
+                          } else {
+                            setDisabledAssistanceTypes((prev) => [...prev, opt.key]);
+                          }
+                        }}
+                        className="w-4 h-4 text-forest rounded cursor-pointer"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              onClick={handleUpdateProfile}
+              className="py-2 px-4 bg-forest hover:bg-forest-hover text-white text-xs font-bold rounded-xl transition-all shadow-xs"
+            >
+              Save Assistance Settings
+            </button>
+          </Card>
         </div>
 
         {/* Right Column: Staff Management */}
@@ -542,24 +687,80 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
 
+            {staffUsage && (
+              <div className="mb-4 p-3 rounded-xl bg-canvas border border-border text-xs space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-subtext">Waiter &amp; Kitchen Staff:</span>
+                  <span className="font-bold text-heading tabular-nums">
+                    {staffUsage.waiter_kitchen_limit === null
+                      ? `${staffUsage.waiter_kitchen_used} / Unlimited`
+                      : `${staffUsage.waiter_kitchen_used} / ${staffUsage.waiter_kitchen_limit}`}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-subtext">Cashiers:</span>
+                  <span className="font-bold text-heading tabular-nums">
+                    {staffUsage.cashier_limit === null
+                      ? `${staffUsage.cashier_used} / Unlimited`
+                      : `${staffUsage.cashier_used} / ${staffUsage.cashier_limit}`}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-subtext">Managers:</span>
+                  <span className="font-bold text-heading tabular-nums">
+                    {staffUsage.manager_limit === null
+                      ? `${staffUsage.manager_used} / Unlimited`
+                      : `${staffUsage.manager_used} / ${staffUsage.manager_limit}`}
+                  </span>
+                </div>
+                {anyLimitReached && (
+                  <div className="pt-1.5 border-t border-border flex items-center justify-between">
+                    <span className="text-[11px] text-terracotta font-semibold">
+                      Plan role limit reached
+                    </span>
+                    <Link to="/app/subscription" className="text-[11px] font-bold text-forest hover:underline">
+                      Upgrade Plan →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2.5">
               {staff.map((s: any) => (
-                <div key={s.id} className="p-3 rounded-xl border border-border bg-canvas/40 flex items-center justify-between">
+                <div key={s.id} className="p-3 rounded-xl border border-border bg-canvas/40 flex items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-heading block">{s.name}</span>
                     <span className="text-[10px] text-subtext block">{s.email}</span>
-                    <span className="text-[10px] font-bold text-forest uppercase bg-forest/10 px-1.5 py-0.5 rounded mt-1 inline-block">
-                      {s.role}
-                    </span>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <span className="text-[10px] font-bold text-forest uppercase bg-forest/10 px-1.5 py-0.5 rounded inline-block">
+                        {s.role}
+                      </span>
+                      {s.status === 'suspended' && (
+                        <span className="text-[10px] font-bold text-status-warning uppercase bg-amber-500/15 px-1.5 py-0.5 rounded inline-block">
+                          Suspended
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {s.role !== 'owner' && (
-                    <button
-                      onClick={() => handleRemoveStaff(s.id)}
-                      className="p-1 text-subtext hover:text-status-error transition-colors"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStaffStatus(s)}
+                        className="px-2 py-1 rounded border border-border text-[10px] font-semibold text-heading hover:bg-surface-secondary"
+                      >
+                        {s.status === 'active' ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveStaff(s.id)}
+                        className="p-1 text-subtext hover:text-status-error transition-colors"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

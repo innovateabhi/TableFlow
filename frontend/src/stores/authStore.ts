@@ -20,6 +20,7 @@ interface AuthState {
   setAuth: (data: { token: string; user: User; role: string; active_restaurant?: Restaurant; restaurants?: RestaurantItem[] }) => void;
   setUser: (user: User) => void;
   setActiveRestaurant: (restaurant: Restaurant) => void;
+  clearSession: () => void;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
@@ -56,22 +57,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ activeRestaurant: restaurant });
   },
 
+  clearSession: () => {
+    localStorage.removeItem('tableflow_token');
+    localStorage.removeItem('tableflow_active_restaurant_id');
+    set({
+      token: null,
+      user: null,
+      role: null,
+      activeRestaurant: null,
+      restaurants: [],
+      isLoading: false,
+    });
+  },
+
   logout: async () => {
-    try {
-      await api.post('/auth/logout');
-    } catch {
-      // ignore
-    } finally {
-      localStorage.removeItem('tableflow_token');
-      localStorage.removeItem('tableflow_active_restaurant_id');
-      set({
-        token: null,
-        user: null,
-        role: null,
-        activeRestaurant: null,
-        restaurants: [],
-        isLoading: false,
-      });
+    const token = localStorage.getItem('tableflow_token');
+    localStorage.removeItem('tableflow_token');
+    localStorage.removeItem('tableflow_active_restaurant_id');
+    set({
+      token: null,
+      user: null,
+      role: null,
+      activeRestaurant: null,
+      restaurants: [],
+      isLoading: false,
+    });
+    if (token && token !== 'session') {
+      try {
+        await api.post('/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } });
+      } catch {
+        // ignore already-expired token on logout
+      }
     }
   },
 

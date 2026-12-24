@@ -141,6 +141,17 @@ class AuthController extends Controller
                 'details' => ['trial_days' => $trialDays, 'plan_code' => $plan?->code],
             ]);
 
+            foreach (User::where('is_platform_admin', true)->get() as $admin) {
+                \App\Models\AppNotification::create([
+                    'restaurant_id' => $restaurant->id,
+                    'user_id' => $admin->id,
+                    'type' => 'new_trial_signup',
+                    'title' => 'New 14-Day Trial Registration',
+                    'message' => "{$restaurant->name} ({$user->email}) started a {$trialDays}-day free trial.",
+                    'created_at' => now(),
+                ]);
+            }
+
             return [
                 'user' => $user,
                 'restaurant' => $restaurant,
@@ -150,6 +161,24 @@ class AuthController extends Controller
 
         $user = $result['user'];
         $restaurant = $result['restaurant'];
+
+        app(\App\Services\LegalComplianceService::class)->recordAcceptance(
+            $user->id,
+            $restaurant->id,
+            ['terms', 'privacy'],
+            'registration',
+            $request
+        );
+
+        app(\App\Services\TransactionalEmailService::class)->send(
+            $user->email,
+            'welcome_trial',
+            'Welcome to TableFlow — 14-Day Free Trial Activated',
+            "Welcome {$user->name}, your restaurant {$restaurant->name} is set up with a 14-day free trial on TableFlow.",
+            $user->id,
+            $restaurant->id,
+            "welcome-{$restaurant->id}"
+        );
 
         if ($request->hasSession()) {
             Auth::login($user);
@@ -476,5 +505,89 @@ class AuthController extends Controller
         }
 
         return response()->json(['message' => 'Logged out successfully.']);
+    }
+
+    /**
+     * Request password reset token (non-disclosing response)
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+        ]);
+
+        $user = User::where('email', $validated['email'])->first();
+        if ($user) {
+            $plainToken = Str::random(64);
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $user->email],
+                ['token' => Hash::make($plainToken), 'created_at' => now()]
+            );
+
+            AuditLog::create([
+                'user_id' => $user->id,
+                'action' => 'auth.password_reset_requested',
+                'ip_address' => $request->ip(),
+            ]);
+
+            Log::info("Password reset token generated for {$user->email}");
+
+            app(\App\Services\TransactionalEmailService::class)->send(
+                $user->email,
+                'password_reset',
+                'TableFlow Password Reset Request',
+                "Use this token to reset your password within 60 minutes: {$plainToken}",
+                $user->id,
+                null
+            );
+        }
+
+        return response()->json([
+            'message' => 'If an account with that email exists, a password reset link has been prepared. Please check your email or contact support if email delivery is not configured.',
+        ]);
+    }
+
+    /**
+     * Reset password using expiring single-use token
+     */
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'token' => 'required|string',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        $record = DB::table('password_reset_tokens')
+            ->where('email', $validated['email'])
+            ->first();
+
+        if (!$record || !Hash::check($validated['token'], $record->token)) {
+            return response()->json(['message' => 'Invalid or expired password reset token.'], 422);
+        }
+
+        if (Carbon::parse($record->created_at)->addMinutes(60)->isPast()) {
+            DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+            return response()->json(['message' => 'Password reset token has expired. Please request a new one.'], 422);
+        }
+
+        $user = User::where('email', $validated['email'])->first();
+        if (!$user) {
+            return response()->json(['message' => 'Invalid password reset request.'], 422);
+        }
+
+        DB::transaction(function () use ($user, $validated, $request) {
+            $user->update(['password' => Hash::make($validated['password'])]);
+            $user->tokens()->delete();
+            DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+
+            AuditLog::create([
+                'user_id' => $user->id,
+                'action' => 'auth.password_reset_completed',
+                'ip_address' => $request->ip(),
+            ]);
+        });
+
+        return response()->json(['message' => 'Password has been reset successfully. You can now log in.']);
     }
 }

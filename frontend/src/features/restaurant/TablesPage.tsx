@@ -377,7 +377,7 @@ export const TablesPage: React.FC = () => {
 
         <div className="flex items-center gap-2">
           {/* View Mode Toggle */}
-          <div className="flex items-center bg-white border border-border rounded-lg p-0.5 shadow-xs">
+          <div className="flex items-center bg-surface border border-border rounded-lg p-0.5 shadow-xs">
             <button
               onClick={() => setViewMode('grid')}
               title="Card Grid View"
@@ -418,7 +418,7 @@ export const TablesPage: React.FC = () => {
 
           <button
             onClick={() => setIsAddAreaOpen(true)}
-            className="px-3 py-1.5 bg-white border border-border text-heading rounded-lg text-xs font-semibold hover:bg-canvas shadow-xs flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-surface border border-border text-heading rounded-lg text-xs font-semibold hover:bg-canvas shadow-xs flex items-center gap-1.5"
           >
             <Layers size={14} className="text-forest" />
             <span>+ Add Section</span>
@@ -443,7 +443,7 @@ export const TablesPage: React.FC = () => {
 
       {/* Floor Overview Metric Summary Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-        <div className="p-3.5 rounded-xl bg-white border border-border shadow-xs flex items-center gap-3">
+        <div className="p-3.5 rounded-xl bg-surface border border-border shadow-xs flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-forest/10 text-forest flex items-center justify-center shrink-0">
             <UtensilsCrossed size={18} />
           </div>
@@ -457,7 +457,7 @@ export const TablesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-white border border-border shadow-xs flex items-center gap-3">
+        <div className="p-3.5 rounded-xl bg-surface border border-border shadow-xs flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-emerald-50 text-status-success flex items-center justify-center shrink-0">
             <CheckCircle2 size={18} />
           </div>
@@ -471,7 +471,7 @@ export const TablesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-white border border-border shadow-xs flex items-center gap-3">
+        <div className="p-3.5 rounded-xl bg-surface border border-border shadow-xs flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
             <Clock size={18} />
           </div>
@@ -485,7 +485,7 @@ export const TablesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-white border border-border shadow-xs flex items-center gap-3">
+        <div className="p-3.5 rounded-xl bg-surface border border-border shadow-xs flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
             <Users size={18} />
           </div>
@@ -502,7 +502,7 @@ export const TablesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-white border border-border shadow-xs flex items-center gap-3 col-span-2 sm:col-span-4 lg:col-span-1">
+        <div className="p-3.5 rounded-xl bg-surface border border-border shadow-xs flex items-center gap-3 col-span-2 sm:col-span-4 lg:col-span-1">
           <div className="w-9 h-9 rounded-lg bg-terracotta/10 text-terracotta flex items-center justify-center shrink-0">
             <IndianRupee size={18} />
           </div>
@@ -529,7 +529,7 @@ export const TablesPage: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               activeAreaId === 'all'
                 ? 'bg-forest text-white shadow-xs'
-                : 'bg-white border border-border text-subtext hover:bg-canvas'
+                : 'bg-surface border border-border text-subtext hover:bg-canvas'
             }`}
           >
             <span>All Sections</span>
@@ -550,7 +550,7 @@ export const TablesPage: React.FC = () => {
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                   activeAreaId === a.id
                     ? 'bg-forest text-white shadow-xs'
-                    : 'bg-white border border-border text-subtext hover:bg-canvas'
+                    : 'bg-surface border border-border text-subtext hover:bg-canvas'
                 }`}
               >
                 <span>{a.name}</span>
@@ -579,7 +579,7 @@ export const TablesPage: React.FC = () => {
                 className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                   statusFilter === st.key
                     ? 'bg-terracotta text-white font-semibold shadow-xs'
-                    : 'bg-white border border-border text-subtext hover:bg-canvas'
+                    : 'bg-surface border border-border text-subtext hover:bg-canvas'
                 }`}
               >
                 {st.label}
@@ -594,7 +594,7 @@ export const TablesPage: React.FC = () => {
               placeholder="Search table number or section..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full text-xs py-1.5 pl-3 pr-8 bg-white border border-border rounded-lg text-heading focus:outline-none focus:ring-2 focus:ring-forest shadow-xs"
+              className="w-full text-xs py-1.5 pl-3 pr-8 bg-surface border border-border rounded-lg text-heading focus:outline-none focus:ring-2 focus:ring-forest shadow-xs"
             />
           </div>
         </div>
@@ -663,10 +663,10 @@ export const TablesPage: React.FC = () => {
                     onClick={() => setInspectedTable(table)}
                     className={`cursor-pointer group relative p-4 rounded-2xl border transition-all duration-200 flex flex-col items-center justify-center text-center ${
                       isSelected
-                        ? 'bg-white border-forest ring-2 ring-forest shadow-elevated scale-[1.02]'
+                        ? 'bg-surface border-forest ring-2 ring-forest shadow-elevated scale-[1.02]'
                         : isOccupied
                         ? 'bg-amber-50/70 border-amber-300 hover:border-amber-400 shadow-sm'
-                        : 'bg-white border-border hover:border-gray-400 shadow-xs'
+                        : 'bg-surface border-border hover:border-gray-400 shadow-xs'
                     }`}
                   >
                     {/* Status Beacon */}
@@ -721,7 +721,7 @@ export const TablesPage: React.FC = () => {
           </div>
 
           {/* Interactive Table Inspector & Action Drawer */}
-          <div className="bg-white border border-border rounded-2xl p-5 shadow-card flex flex-col justify-between">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-card flex flex-col justify-between">
             {inspectedTable ? (
               <div className="space-y-4">
                 {/* Header */}
@@ -760,13 +760,13 @@ export const TablesPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleQuickCapacityChange(inspectedTable, -1)}
-                      className="flex-1 py-1 px-2 bg-white border border-border hover:bg-gray-50 rounded-lg text-xs font-bold text-heading shadow-xs"
+                      className="flex-1 py-1 px-2 bg-surface border border-border hover:bg-gray-50 rounded-lg text-xs font-bold text-heading shadow-xs"
                     >
                       - 1 Seat
                     </button>
                     <button
                       onClick={() => handleQuickCapacityChange(inspectedTable, 1)}
-                      className="flex-1 py-1 px-2 bg-white border border-border hover:bg-gray-50 rounded-lg text-xs font-bold text-heading shadow-xs"
+                      className="flex-1 py-1 px-2 bg-surface border border-border hover:bg-gray-50 rounded-lg text-xs font-bold text-heading shadow-xs"
                     >
                       + 1 Seat
                     </button>
@@ -822,7 +822,7 @@ export const TablesPage: React.FC = () => {
                     </div>
                     <button
                       onClick={() => handleCloseSession(inspectedTable.id)}
-                      className="w-full mt-2 py-1.5 px-3 bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-lg text-xs font-bold transition-colors"
+                      className="w-full mt-2 py-1.5 px-3 bg-surface border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-lg text-xs font-bold transition-colors"
                     >
                       Settle Bill & Free Table
                     </button>
@@ -842,7 +842,7 @@ export const TablesPage: React.FC = () => {
                     type="text"
                     readOnly
                     value={getCustomerLink(inspectedTable)}
-                    className="w-full text-[11px] p-2 bg-white border border-border rounded-lg font-mono text-heading select-all"
+                    className="w-full text-[11px] p-2 bg-surface border border-border rounded-lg font-mono text-heading select-all"
                   />
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
@@ -852,7 +852,7 @@ export const TablesPage: React.FC = () => {
                       className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs border ${
                         copiedInspectorLink
                           ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white border-border text-heading hover:bg-canvas'
+                          : 'bg-surface border-border text-heading hover:bg-canvas'
                       }`}
                     >
                       {copiedInspectorLink ? <Check size={14} /> : <Copy size={14} className="text-forest" />}
@@ -933,7 +933,7 @@ export const TablesPage: React.FC = () => {
             return (
               <div
                 key={table.id}
-                className={`bg-white rounded-2xl border p-4 shadow-card hover:border-gray-300 transition-all flex flex-col justify-between ${
+                className={`bg-surface rounded-2xl border p-4 shadow-card hover:border-gray-300 transition-all flex flex-col justify-between ${
                   isOccupied ? 'border-amber-300 ring-1 ring-amber-100' : 'border-border'
                 }`}
               >
@@ -986,7 +986,7 @@ export const TablesPage: React.FC = () => {
                           <button
                             title="Increase capacity"
                             onClick={() => handleQuickCapacityChange(table, 1)}
-                            className="px-1.5 py-0.5 text-[10px] font-bold text-subtext hover:text-heading hover:bg-white border-l border-border"
+                            className="px-1.5 py-0.5 text-[10px] font-bold text-subtext hover:text-heading hover:bg-surface border-l border-border"
                           >
                             +
                           </button>
@@ -1041,7 +1041,7 @@ export const TablesPage: React.FC = () => {
                       className={`w-full py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-xs border ${
                         isCopied
                           ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-white border-border text-heading hover:bg-canvas'
+                          : 'bg-surface border-border text-heading hover:bg-canvas'
                       }`}
                     >
                       {isCopied ? (
@@ -1061,7 +1061,7 @@ export const TablesPage: React.FC = () => {
                     <button
                       onClick={() => handleOpenCustomerLink(table)}
                       title="Open Customer QR Menu in New Tab for Testing"
-                      className="w-full py-1.5 px-2 bg-canvas hover:bg-white border border-border text-heading rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                      className="w-full py-1.5 px-2 bg-canvas hover:bg-surface border border-border text-heading rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
                     >
                       <ExternalLink size={13} className="text-terracotta" />
                       <span>Test Menu</span>
@@ -1081,7 +1081,7 @@ export const TablesPage: React.FC = () => {
                     <button
                       onClick={() => handleOpenWhatsAppShare(table)}
                       title="Share link via WhatsApp / SMS"
-                      className="p-1.5 bg-white border border-border text-subtext hover:text-emerald-600 hover:border-emerald-300 rounded-lg transition-colors"
+                      className="p-1.5 bg-surface border border-border text-subtext hover:text-emerald-600 hover:border-emerald-300 rounded-lg transition-colors"
                     >
                       <Share2 size={14} />
                     </button>
@@ -1183,7 +1183,7 @@ export const TablesPage: React.FC = () => {
                             className={`px-2 py-1 rounded text-[11px] font-semibold border flex items-center gap-1 transition-all ${
                               isCopied
                                 ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-white border-border hover:bg-canvas text-heading'
+                                : 'bg-surface border-border hover:bg-canvas text-heading'
                             }`}
                           >
                             {isCopied ? <Check size={11} /> : <Copy size={11} className="text-forest" />}
@@ -1192,7 +1192,7 @@ export const TablesPage: React.FC = () => {
                           <button
                             onClick={() => handleOpenCustomerLink(table)}
                             title="Test Menu in New Tab"
-                            className="px-2 py-1 rounded text-[11px] font-semibold bg-canvas hover:bg-white border border-border text-heading flex items-center gap-1"
+                            className="px-2 py-1 rounded text-[11px] font-semibold bg-canvas hover:bg-surface border border-border text-heading flex items-center gap-1"
                           >
                             <ExternalLink size={11} className="text-terracotta" />
                             <span>Test</span>
@@ -1259,7 +1259,7 @@ export const TablesPage: React.FC = () => {
                   type="text"
                   readOnly
                   value={getCustomerLink(selectedQrTable)}
-                  className="flex-1 text-xs p-2 bg-white border border-border rounded-lg text-heading font-mono select-all"
+                  className="flex-1 text-xs p-2 bg-surface border border-border rounded-lg text-heading font-mono select-all"
                 />
                 <button
                   onClick={handleCopyModalLink}
@@ -1275,7 +1275,7 @@ export const TablesPage: React.FC = () => {
                 <button
                   onClick={() => handleOpenCustomerLink(selectedQrTable)}
                   title="Open customer menu in new tab"
-                  className="p-2 bg-white border border-border text-subtext hover:text-heading rounded-lg"
+                  className="p-2 bg-surface border border-border text-subtext hover:text-heading rounded-lg"
                 >
                   <ExternalLink size={15} />
                 </button>
@@ -1285,7 +1285,7 @@ export const TablesPage: React.FC = () => {
             {/* Print Standee Container */}
             <div
               id="printable-qr-section"
-              className="p-6 bg-white border-2 border-border rounded-2xl max-w-xs mx-auto shadow-sm text-center relative"
+              className="p-6 bg-surface border-2 border-border rounded-2xl max-w-xs mx-auto shadow-sm text-center relative"
             >
               <div className="mb-2">
                 <span className="text-xs font-bold text-forest uppercase tracking-wider block">
@@ -1331,7 +1331,7 @@ export const TablesPage: React.FC = () => {
               <a
                 href={qrDataUrl}
                 download={`Table-${selectedQrTable.table_number}-QR.png`}
-                className="py-2.5 px-2 bg-white border border-border text-heading rounded-xl text-xs font-semibold hover:bg-canvas flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                className="py-2.5 px-2 bg-surface border border-border text-heading rounded-xl text-xs font-semibold hover:bg-canvas flex items-center justify-center gap-1.5 transition-colors shadow-xs"
               >
                 <Download size={14} />
                 <span>Download PNG</span>
@@ -1420,7 +1420,7 @@ export const TablesPage: React.FC = () => {
                     className={`py-1.5 text-xs font-bold rounded-lg border transition-all ${
                       seatingCapacity === cap.val
                         ? 'border-forest bg-forest text-white shadow-xs'
-                        : 'border-border bg-white text-heading hover:bg-canvas'
+                        : 'border-border bg-surface text-heading hover:bg-canvas'
                     }`}
                   >
                     {cap.label}

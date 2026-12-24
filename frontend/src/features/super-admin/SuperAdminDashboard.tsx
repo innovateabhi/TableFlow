@@ -49,6 +49,8 @@ export const SuperAdminDashboard: React.FC = () => {
   };
 
   const kpis = data?.kpis || {};
+  const funnel = data?.acquisition_funnel || {};
+  const incompleteCheckouts = funnel?.incomplete_checkouts || [];
   const recentRestaurants = data?.recent_restaurants || [];
   const pendingPayments = data?.pending_payments || [];
 
@@ -95,26 +97,96 @@ export const SuperAdminDashboard: React.FC = () => {
           <span className="text-[10px] font-bold text-subtext uppercase tracking-wider block">
             Platform SaaS Revenue
           </span>
-          <span className="text-2xl font-bold text-heading mt-2 block">
+          <span className="text-2xl font-bold text-heading mt-2 block tabular-nums">
             {formatCurrency(kpis.total_saas_revenue || 0)}
           </span>
           <span className="text-[11px] text-terracotta font-semibold block mt-0.5">
-            {kpis.pending_verifications || 0} pending payment verifications
+            {kpis.pending_verifications || 0} pending · {kpis.verified_payments_count || 0} verified · GST {formatCurrency(kpis.taxes_collected || 0)}
           </span>
         </Card>
 
         <Card>
           <span className="text-[10px] font-bold text-subtext uppercase tracking-wider block">
-            Total Platform Orders
+            Trials &amp; Renewals
           </span>
-          <span className="text-2xl font-bold text-heading mt-2 block">
-            {kpis.platform_orders_count || 0}
+          <span className="text-2xl font-bold text-heading mt-2 block tabular-nums">
+            {kpis.platform_orders_count || 0} orders
           </span>
           <span className="text-[11px] text-subtext block mt-0.5">
-            {kpis.open_support_tickets || 0} open support tickets
+            {kpis.expiring_trials || 0} expiring trials · {kpis.upcoming_renewals || 0} renewals · {kpis.open_support_tickets || 0} tickets
           </span>
         </Card>
       </div>
+
+      {/* Customer Acquisition Funnel & Incomplete Checkouts */}
+      <Card>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 className="text-sm font-bold text-heading">Customer Acquisition & Checkout Funnel</h3>
+            <p className="text-xs text-subtext">
+              Live funnel metrics & incomplete checkouts (separate from qualified demo enquiries)
+            </p>
+          </div>
+          <Link to="/admin/support" className="text-xs font-semibold text-terracotta hover:underline">
+            View Demo Enquiries ({funnel.demo_enquiries || 0}) →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs mb-4">
+          <div className="p-3 rounded-lg bg-canvas border border-border">
+            <span className="text-subtext block">Pricing Visits</span>
+            <strong className="text-lg font-bold text-heading tabular-nums">{funnel.pricing_visits || 0}</strong>
+          </div>
+          <div className="p-3 rounded-lg bg-canvas border border-border">
+            <span className="text-subtext block">Live Demo Visits</span>
+            <strong className="text-lg font-bold text-heading tabular-nums">{funnel.live_demo_visits || 0}</strong>
+          </div>
+          <div className="p-3 rounded-lg bg-canvas border border-border">
+            <span className="text-subtext block">Registrations</span>
+            <strong className="text-lg font-bold text-heading tabular-nums">{funnel.registrations || 0}</strong>
+          </div>
+          <div className="p-3 rounded-lg bg-canvas border border-border">
+            <span className="text-subtext block">Checkout Starts</span>
+            <strong className="text-lg font-bold text-heading tabular-nums">{funnel.checkout_initiations || 0}</strong>
+          </div>
+          <div className="p-3 rounded-lg bg-canvas border border-border">
+            <span className="text-subtext block">Verified Payments</span>
+            <strong className="text-lg font-bold text-status-success tabular-nums">{funnel.verified_payments || 0}</strong>
+          </div>
+          <div className="p-3 rounded-lg bg-canvas border border-border">
+            <span className="text-subtext block">Incomplete Checkouts</span>
+            <strong className="text-lg font-bold text-terracotta tabular-nums">{incompleteCheckouts.length}</strong>
+          </div>
+        </div>
+
+        {incompleteCheckouts.length > 0 && (
+          <div className="overflow-x-auto border-t border-border pt-3">
+            <h4 className="text-xs font-bold text-heading mb-2">Incomplete Checkouts (Follow-up)</h4>
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border text-subtext text-[10px] uppercase">
+                  <th className="pb-2">Restaurant</th>
+                  <th className="pb-2">Plan</th>
+                  <th className="pb-2">Owner Contact</th>
+                  <th className="pb-2">Initiated</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {incompleteCheckouts.map((ic: any) => (
+                  <tr key={`${ic.restaurant_id}-${ic.initiated_at}`}>
+                    <td className="py-2 font-semibold text-heading">{ic.restaurant_name}</td>
+                    <td className="py-2 uppercase text-terracotta font-semibold">{ic.plan_code}</td>
+                    <td className="py-2 text-subtext">
+                      {ic.owner_email || '—'} {ic.owner_phone ? `• ${ic.owner_phone}` : ''}
+                    </td>
+                    <td className="py-2 text-subtext">{formatDateTime(ic.initiated_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       {/* Pending Payment Verification Queue */}
       {pendingPayments.length > 0 && (

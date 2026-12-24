@@ -4,45 +4,45 @@
 
 :root {
   color-scheme: light;
-  --color-primary: #34483B;
-  --color-primary-dark: #233228;
-  --color-primary-light: #476050;
-  --color-primary-hover: #2A3B30;
-  --color-copper: #B87A56;
-  --color-copper-hover: #9F6543;
-  --color-copper-soft: #F4EAE4;
-  --color-copper-dark: #855032;
-  --color-sage: #91AA87;
-  --color-canvas: #F7F7F2;
+  --color-primary: #C77928;
+  --color-primary-dark: #38291F;
+  --color-primary-light: #4E3B2E;
+  --color-primary-hover: #AE6420;
+  --color-accent: #C77928;
+  --color-accent-hover: #AE6420;
+  --color-accent-soft: #F3E5D3;
+  --color-accent-dark: #8E5216;
+  --color-champagne: #F3E5D3;
+  --color-canvas: #FFF9F0;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #EFF0EA;
-  --color-border: #E0E2DA;
-  --color-heading: #252A27;
-  --color-subtext: #5E6661;
+  --color-surface-muted: #F3E5D3;
+  --color-border: #E7DCCD;
+  --color-heading: #38291F;
+  --color-subtext: #726253;
 }
 
 .dark {
   color-scheme: dark;
-  --color-primary: #34483B;
-  --color-primary-dark: #141916;
-  --color-primary-light: #43574A;
-  --color-primary-hover: #3D5445;
-  --color-copper: #C88A65;
-  --color-copper-hover: #B87A56;
-  --color-copper-soft: #332720;
-  --color-copper-dark: #E2A987;
-  --color-sage: #91AA87;
-  --color-canvas: #171C19;
-  --color-surface: #242B26;
-  --color-surface-muted: #2D352F;
-  --color-border: #38433B;
-  --color-heading: #F1F2EB;
-  --color-subtext: #A5B0A7;
+  --color-primary: #E8AD68;
+  --color-primary-dark: #1E1915;
+  --color-primary-light: #362B23;
+  --color-primary-hover: #D69852;
+  --color-accent: #E8AD68;
+  --color-accent-hover: #D69852;
+  --color-accent-soft: #362B23;
+  --color-accent-dark: #F2C692;
+  --color-champagne: #E8AD68;
+  --color-canvas: #1E1915;
+  --color-surface: #2C241E;
+  --color-surface-muted: #362B23;
+  --color-border: #493C31;
+  --color-heading: #FFF5E8;
+  --color-subtext: #BEB0A1;
 }
 
 @layer base {
   body {
-    font-family: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
     background-color: var(--color-canvas);
     color: var(--color-heading);
     -webkit-font-smoothing: antialiased;
@@ -50,13 +50,68 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Manrope', 'DM Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+  .dark select,
+  .dark textarea {
+    background-color: var(--color-canvas);
+    color: var(--color-heading);
+    border-color: var(--color-border);
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: var(--color-subtext);
+    opacity: 0.85;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Dark-mode accessible utility adjustments */
+.dark .bg-forest.text-white,
+.dark .bg-terracotta.text-white {
+  color: #1E1915 !important;
+}
+.dark .text-forest {
+  color: var(--color-accent) !important;
+}
+.dark .text-gray-900,
+.dark .text-gray-800,
+.dark .text-gray-700 {
+  color: #FFF5E8 !important;
+}
+.dark .text-gray-600,
+.dark .text-gray-500 {
+  color: #BEB0A1 !important;
+}
+.dark .bg-blue-50 { background-color: rgba(59, 130, 246, 0.16) !important; }
+.dark .text-blue-700, .dark .text-blue-600 { color: #93C5FD !important; }
+.dark .border-blue-200 { border-color: rgba(59, 130, 246, 0.35) !important; }
+
+.dark .bg-emerald-50, .dark .bg-green-50 { background-color: rgba(16, 185, 129, 0.16) !important; }
+.dark .text-emerald-800, .dark .text-emerald-700, .dark .text-green-800, .dark .text-green-700 { color: #6EE7B7 !important; }
+.dark .border-emerald-200, .dark .border-green-200 { border-color: rgba(16, 185, 129, 0.35) !important; }
+
+.dark .bg-amber-50, .dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.16) !important; }
+.dark .text-amber-900, .dark .text-amber-800, .dark .text-amber-700 { color: #FCD34D !important; }
+.dark .border-amber-200, .dark .border-amber-300 { border-color: rgba(245, 158, 11, 0.35) !important; }
+
+.dark .bg-rose-50, .dark .bg-rose-100 { background-color: rgba(244, 63, 94, 0.16) !important; }
+.dark .text-rose-800, .dark .text-rose-700 { color: #FDA4AF !important; }
+.dark .border-rose-200 { border-color: rgba(244, 63, 94, 0.35) !important; }
+
+.dark .bg-purple-50 { background-color: rgba(168, 85, 247, 0.16) !important; }
+.dark .text-purple-700 { color: #D8B4FE !important; }
+.dark .border-purple-200 { border-color: rgba(168, 85, 247, 0.35) !important; }
+
+.dark .text-status-success { color: #6EE7B7 !important; }
+.dark .text-status-warning { color: #FCD34D !important; }
+.dark .text-status-error { color: #FDA4AF !important; }
 
 /* Restrained scrollbar */
 ::-webkit-scrollbar {
@@ -67,11 +122,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(128, 136, 130, 0.35);
+  background: rgba(173, 165, 154, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 136, 130, 0.55);
+  background: rgba(173, 165, 154, 0.55);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -82,7 +137,6 @@
   scrollbar-width: none;
 }
 
-/* Sidebar Nav Item - Prevent outline or border flicker */
 .sidebar-nav-item,
 .sidebar-nav-item:focus,
 .sidebar-nav-item:active,
@@ -93,7 +147,6 @@
   -webkit-tap-highlight-color: transparent !important;
 }
 
-/* Print-safe QR codes, tickets, and invoices regardless of dark mode */
 @media print {
   :root, .dark {
     color-scheme: light !important;
@@ -120,6 +173,21 @@
     margin: 0;
     padding: 20px;
   }
+}
+
+/* Smooth, scoped theme-switching transition (applied only during active toggle) */
+html.theme-transition,
+html.theme-transition body,
+html.theme-transition header,
+html.theme-transition aside,
+html.theme-transition nav,
+html.theme-transition main,
+html.theme-transition section,
+html.theme-transition footer,
+html.theme-transition .bg-surface,
+html.theme-transition .bg-canvas,
+html.theme-transition .bg-surface-secondary {
+  transition: background-color 190ms ease, color 190ms ease, border-color 190ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -18,11 +18,15 @@ class RestaurantPayment extends Model
         'status',
         'transaction_ref',
         'recorded_by',
+        'reversed_by',
+        'reversed_at',
+        'reversal_reason',
         'notes',
     ];
 
     protected $casts = [
         'amount' => 'float',
+        'reversed_at' => 'datetime',
     ];
 
     public function restaurant()

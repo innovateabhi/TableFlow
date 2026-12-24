@@ -52,7 +52,7 @@ export const ReportsPage: React.FC = () => {
 
         <div className="flex items-center gap-2">
           {/* Date range pills */}
-          <div className="flex items-center bg-white border border-border rounded-lg p-0.5 shadow-xs">
+          <div className="flex items-center bg-surface border border-border rounded-lg p-0.5 shadow-xs">
             {(['today', '7days', '30days'] as const).map((r) => (
               <button
                 key={r}
@@ -70,7 +70,7 @@ export const ReportsPage: React.FC = () => {
 
           <button
             onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-border text-heading hover:bg-canvas rounded-lg text-xs font-semibold shadow-xs"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border text-heading hover:bg-canvas rounded-lg text-xs font-semibold shadow-xs"
           >
             <Download size={14} className="text-forest" />
             <span>Export CSV</span>
@@ -191,7 +191,7 @@ export const ReportsPage: React.FC = () => {
             {paymentBreakdown.map((pm: any, idx: number) => (
               <div key={idx} className="p-3 rounded-xl border border-border bg-canvas flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-border flex items-center justify-center text-heading font-bold uppercase text-xs">
+                  <div className="w-8 h-8 rounded-lg bg-surface border border-border flex items-center justify-center text-heading font-bold uppercase text-xs">
                     {pm.payment_method.charAt(0)}
                   </div>
                   <div>

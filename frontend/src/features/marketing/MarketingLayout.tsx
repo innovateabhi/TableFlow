@@ -1,159 +1,194 @@
-import React, { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
-import { Menu, X, ArrowRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Mail } from 'lucide-react';
 import { TableFlowLogo } from '../../components/common/TableFlowLogo';
-import { ThemeSelector } from '../../components/common/ThemeSelector';
+import { Navbar } from '../../components/marketing/Navbar';
+import { ScrollProgress } from '../../components/marketing/ScrollProgress';
+import { ScrollToTop } from '../../components/marketing/ScrollToTop';
+import { CookiePreferencesModal } from '../../components/marketing/CookiePreferencesModal';
+import { updateBrowserBranding } from '../../utils/branding';
 
 interface MarketingLayoutProps {
   children: React.ReactNode;
 }
 
-export const MarketingLayout: React.FC<MarketingLayoutProps> = ({ children }) => {
-  const [mobileOpen, setMobileOpen] = useState(false);
+const CURRENT_YEAR = new Date().getFullYear();
 
-  const navLinks = [
-    { label: 'Features', to: '/features' },
-    { label: 'How It Works', to: '/how-it-works' },
-    { label: 'Pricing', to: '/pricing' },
-    { label: 'Contact', to: '/contact' },
-    { label: 'Support', to: '/support' },
-  ];
+export const MarketingLayout: React.FC<MarketingLayoutProps> = ({ children }) => {
+  const [cookieModalOpen, setCookieModalOpen] = useState(false);
+
+  useEffect(() => {
+    updateBrowserBranding({});
+  }, []);
 
   return (
     <div className="min-h-screen bg-canvas text-heading flex flex-col font-sans">
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <Link to="/" className="shrink-0" aria-label="TableFlow Home">
-            <TableFlowLogo variant="auto" size="md" showSubtitle={true} />
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-subtext">
-            {navLinks.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `transition-colors hover:text-heading ${
-                    isActive ? 'text-forest dark:text-sage font-semibold' : ''
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-2.5">
-            <div className="hidden sm:block">
-              <ThemeSelector compact={true} />
-            </div>
-            <Link
-              to="/login"
-              className="hidden sm:inline-flex px-3.5 py-2 rounded-lg text-sm font-semibold text-heading hover:bg-surface-secondary transition-colors"
-            >
-              Login
-            </Link>
-            <Link
-              to="/register"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-forest hover:bg-forest-hover text-white text-sm font-semibold transition-colors shadow-subtle"
-            >
-              <span>Start Free Trial</span>
-              <ArrowRight size={15} />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setMobileOpen(!mobileOpen)}
-              className="md:hidden p-2 rounded-lg border border-border text-heading hover:bg-surface-secondary"
-              aria-label="Toggle Menu"
-            >
-              {mobileOpen ? <X size={18} /> : <Menu size={18} />}
-            </button>
-          </div>
-        </div>
-
-        {mobileOpen && (
-          <div className="md:hidden border-t border-border bg-surface px-4 py-4 space-y-3">
-            <nav className="flex flex-col space-y-2">
-              {navLinks.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setMobileOpen(false)}
-                  className="px-3 py-2 rounded-lg text-sm font-medium text-heading hover:bg-surface-secondary"
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-              <Link
-                to="/login"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2 rounded-lg text-sm font-semibold text-heading hover:bg-surface-secondary"
-              >
-                Login
-              </Link>
-            </nav>
-            <div className="pt-2 border-t border-border flex items-center justify-between">
-              <span className="text-xs font-medium text-subtext">Theme</span>
-              <ThemeSelector />
-            </div>
-          </div>
-        )}
-      </header>
+      <ScrollProgress />
+      <Navbar />
 
       <main className="flex-1">{children}</main>
 
-      <footer className="bg-surface border-t border-border mt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            <div className="space-y-3">
-              <TableFlowLogo variant="auto" size="sm" showSubtitle={true} />
-              <p className="text-xs text-subtext leading-relaxed max-w-xs">
-                Digital QR menus, contactless table ordering, Kitchen Display System (KDS), and restaurant operations software built for Indian hospitality.
+      {/* Deep Cocoa Commercial Footer */}
+      <footer className="bg-[#251C16] text-[#FFF5E8] border-t border-white/10">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
+            {/* Brand Column */}
+            <div className="lg:col-span-4 space-y-4">
+              <TableFlowLogo variant="dark" size="md" showSubtitle={true} />
+              <p className="text-xs sm:text-sm text-[#BEB0A1] leading-relaxed max-w-xs">
+                Restaurant ordering, kitchen operations and billing. One connected workspace for your entire team.
               </p>
+              <div className="pt-1 flex items-center gap-3">
+                <Link
+                  to="/contact"
+                  aria-label="Contact Softrenix Technologies"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E8AD68] hover:text-[#FFF5E8] transition-colors duration-200"
+                >
+                  <Mail size={14} />
+                  <span>Contact Sales &amp; Support</span>
+                </Link>
+              </div>
             </div>
 
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-heading mb-3">
-                Product
-              </h3>
-              <ul className="space-y-2 text-sm text-subtext">
-                <li><Link to="/features" className="hover:text-heading">Features</Link></li>
-                <li><Link to="/how-it-works" className="hover:text-heading">How It Works</Link></li>
-                <li><Link to="/pricing" className="hover:text-heading">Pricing</Link></li>
-                <li><Link to="/q/olive-t1-qr-token" className="hover:text-heading">Live Customer Menu Demo</Link></li>
-              </ul>
-            </div>
+            {/* Navigation Columns */}
+            <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-8">
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#FFF5E8] mb-3.5">
+                  Product
+                </h3>
+                <ul className="space-y-2.5 text-xs sm:text-sm text-[#BEB0A1]">
+                  <li>
+                    <Link to="/qr-ordering" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      QR Menu &amp; Ordering
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/pos" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      POS &amp; Billing
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/kitchen-management" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Kitchen Management
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/pricing" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Pricing
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/live-demo" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Live Demo
+                    </Link>
+                  </li>
+                </ul>
+              </div>
 
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-heading mb-3">
-                Support & Access
-              </h3>
-              <ul className="space-y-2 text-sm text-subtext">
-                <li><Link to="/register" className="hover:text-heading">Start 14-Day Free Trial</Link></li>
-                <li><Link to="/login" className="hover:text-heading">Restaurant Login</Link></li>
-                <li><Link to="/contact" className="hover:text-heading">Contact Sales</Link></li>
-                <li><Link to="/support" className="hover:text-heading">Help & Support</Link></li>
-              </ul>
-            </div>
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#FFF5E8] mb-3.5">
+                  Company
+                </h3>
+                <ul className="space-y-2.5 text-xs sm:text-sm text-[#BEB0A1]">
+                  <li>
+                    <Link to="/contact" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Contact Us
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/book-demo" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Book a Demo
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/login" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Restaurant Login
+                    </Link>
+                  </li>
+                </ul>
+              </div>
 
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-heading mb-3">
-                Legal & Policies
-              </h3>
-              <ul className="space-y-2 text-sm text-subtext">
-                <li><Link to="/privacy-policy" className="hover:text-heading">Privacy Policy</Link></li>
-                <li><Link to="/terms" className="hover:text-heading">Terms and Conditions</Link></li>
-                <li><Link to="/refund-policy" className="hover:text-heading">Subscription & Refund Policy</Link></li>
-              </ul>
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#FFF5E8] mb-3.5">
+                  Resources
+                </h3>
+                <ul className="space-y-2.5 text-xs sm:text-sm text-[#BEB0A1]">
+                  <li>
+                    <Link to="/#how-it-works" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      How It Works
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/support" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Help Centre
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/#faqs" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      FAQs
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/support" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Customer Support
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#FFF5E8] mb-3.5">
+                  Legal
+                </h3>
+                <ul className="space-y-2.5 text-xs sm:text-sm text-[#BEB0A1]">
+                  <li>
+                    <Link to="/legal" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Legal Centre
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/privacy-policy" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Privacy Policy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/terms" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Terms of Service
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/refund-policy" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Cancellation &amp; Refund Policy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/security" className="hover:text-[#FFF5E8] transition-colors duration-200">
+                      Security &amp; Disclosure
+                    </Link>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setCookieModalOpen(true)}
+                      className="hover:text-[#FFF5E8] transition-colors duration-200 text-left"
+                    >
+                      Cookie Preferences
+                    </button>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-subtext">
-            <span>© {new Date().getFullYear()} TableFlow — By Softrenix Technologies. All rights reserved.</span>
-            <span>Currency: INR (₹) • Timezone: Asia/Kolkata</span>
+          <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#BEB0A1]">
+            <span>© {CURRENT_YEAR} Softrenix Technologies. All rights reserved.</span>
+            <span>Made for Indian restaurants.</span>
           </div>
         </div>
       </footer>
+
+      <ScrollToTop />
+      <CookiePreferencesModal isOpen={cookieModalOpen} onClose={() => setCookieModalOpen(false)} />
     </div>
   );
 };

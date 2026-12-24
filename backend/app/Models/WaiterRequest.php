@@ -11,13 +11,24 @@ class WaiterRequest extends Model
 
     protected $fillable = [
         'restaurant_id',
+        'outlet_id',
         'table_id',
         'table_session_id',
         'request_type',
+        'priority',
         'status',
         'notes',
+        'idempotency_key',
+        'assigned_to',
         'acknowledged_by',
+        'acknowledged_at',
         'resolved_by',
+        'completed_at',
+    ];
+
+    protected $casts = [
+        'acknowledged_at' => 'datetime',
+        'completed_at' => 'datetime',
     ];
 
     public function restaurant()
@@ -33,6 +44,11 @@ class WaiterRequest extends Model
     public function session()
     {
         return $this->belongsTo(TableSession::class, 'table_session_id');
+    }
+
+    public function assignee()
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     public function acknowledger()

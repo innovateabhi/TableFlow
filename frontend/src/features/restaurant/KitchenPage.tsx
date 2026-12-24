@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChefHat, Clock, Volume2, VolumeX, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
 import api from '../../services/api';
 import { KitchenTicket } from '../../types';
 import { useAuthStore } from '../../stores/authStore';
 import { playNotificationChime, unlockAudio } from '../../utils/sound';
 import { toast } from '../../components/common/Toast';
+import { listItemVariants } from '../../utils/motion';
 
 export const KitchenPage: React.FC = () => {
   const { activeRestaurant } = useAuthStore();
@@ -143,15 +145,17 @@ export const KitchenPage: React.FC = () => {
             </span>
           </div>
           <div className="space-y-3">
-            {newTickets.map((ticket) => (
-              <TicketCard
-                key={ticket.id}
-                ticket={ticket}
-                actionLabel="Start Prep"
-                actionColor="bg-amber-600 hover:bg-amber-700 text-white"
-                onAction={() => handleUpdateStatus(ticket.id, 'preparing')}
-              />
-            ))}
+            <AnimatePresence initial={false}>
+              {newTickets.map((ticket) => (
+                <TicketCard
+                  key={ticket.id}
+                  ticket={ticket}
+                  actionLabel="Start Prep"
+                  actionColor="bg-amber-600 hover:bg-amber-700 text-white"
+                  onAction={() => handleUpdateStatus(ticket.id, 'preparing')}
+                />
+              ))}
+            </AnimatePresence>
             {newTickets.length === 0 && (
               <p className="text-center py-10 text-xs text-subtext">No new orders waiting</p>
             )}
@@ -166,15 +170,17 @@ export const KitchenPage: React.FC = () => {
             </span>
           </div>
           <div className="space-y-3">
-            {preparingTickets.map((ticket) => (
-              <TicketCard
-                key={ticket.id}
-                ticket={ticket}
-                actionLabel="Mark Ready"
-                actionColor="bg-emerald-600 hover:bg-emerald-700 text-white"
-                onAction={() => handleUpdateStatus(ticket.id, 'ready')}
-              />
-            ))}
+            <AnimatePresence initial={false}>
+              {preparingTickets.map((ticket) => (
+                <TicketCard
+                  key={ticket.id}
+                  ticket={ticket}
+                  actionLabel="Mark Ready"
+                  actionColor="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onAction={() => handleUpdateStatus(ticket.id, 'ready')}
+                />
+              ))}
+            </AnimatePresence>
             {preparingTickets.length === 0 && (
               <p className="text-center py-10 text-xs text-subtext">No dishes currently cooking</p>
             )}
@@ -189,15 +195,17 @@ export const KitchenPage: React.FC = () => {
             </span>
           </div>
           <div className="space-y-3">
-            {readyTickets.map((ticket) => (
-              <TicketCard
-                key={ticket.id}
-                ticket={ticket}
-                actionLabel="Complete Ticket"
-                actionColor="bg-forest hover:bg-forest-hover text-white"
-                onAction={() => handleUpdateStatus(ticket.id, 'completed')}
-              />
-            ))}
+            <AnimatePresence initial={false}>
+              {readyTickets.map((ticket) => (
+                <TicketCard
+                  key={ticket.id}
+                  ticket={ticket}
+                  actionLabel="Complete Ticket"
+                  actionColor="bg-forest hover:bg-forest-hover text-white"
+                  onAction={() => handleUpdateStatus(ticket.id, 'completed')}
+                />
+              ))}
+            </AnimatePresence>
             {readyTickets.length === 0 && (
               <p className="text-center py-10 text-xs text-subtext">No dishes waiting on counter</p>
             )}
@@ -220,7 +228,12 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, actionLabel, actionColo
   const isWarning = ticket.elapsed_minutes >= 12;
 
   return (
-    <div
+    <motion.div
+      layout
+      variants={listItemVariants}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
       className={`bg-surface rounded-xl border p-4 shadow-card ${
         isUrgent ? 'border-status-error ring-1 ring-status-error' : isWarning ? 'border-amber-500' : 'border-border'
       }`}
@@ -250,13 +263,18 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, actionLabel, actionColo
       </div>
 
       <div className="space-y-2 mb-3">
-        {ticket.order.items.map((it) => (
+        {ticket.order.items.map((it: any) => (
           <div key={it.id} className="text-xs">
-            <div className="flex items-start justify-between font-bold text-heading">
+            <div className="flex items-start justify-between font-bold text-heading gap-2">
               <span>
                 <span className="text-forest dark:text-sage mr-1 font-extrabold">{it.quantity}x</span> {it.name}
+                {it.variant && <span className="text-[11px] text-subtext font-normal ml-1">({it.variant})</span>}
               </span>
-              {it.variant && <span className="text-[11px] text-subtext font-normal">({it.variant})</span>}
+              {it.kitchen_status && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-secondary text-subtext uppercase shrink-0">
+                  {it.kitchen_status}
+                </span>
+              )}
             </div>
             {it.addons && it.addons.length > 0 && (
               <p className="text-[11px] text-terracotta ml-5">+ {it.addons.join(', ')}</p>
@@ -279,10 +297,10 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticket, actionLabel, actionColo
       <button
         type="button"
         onClick={onAction}
-        className={`w-full h-10 px-3 rounded-lg text-xs font-semibold transition-colors ${actionColor}`}
+        className={`w-full h-10 px-3 rounded-lg text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${actionColor}`}
       >
         {actionLabel}
       </button>
-    </div>
+    </motion.div>
   );
 };

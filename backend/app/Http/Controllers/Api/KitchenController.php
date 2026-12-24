@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\KitchenTicket;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +56,8 @@ class KitchenController extends Controller
                             'quantity' => $item->quantity,
                             'variant' => $item->variant_name,
                             'notes' => $item->notes,
+                            'kitchen_status' => $item->kitchen_status ?? 'pending',
+                            'kitchen_station' => $item->kitchen_station ?? 'Main Kitchen',
                             'addons' => $item->addons->pluck('addon_name')->toArray(),
                         ];
                     }),
@@ -121,6 +124,28 @@ class KitchenController extends Controller
         return response()->json([
             'message' => "Ticket {$ticket->ticket_number} updated to {$newStatus}.",
             'ticket' => $ticket,
+        ]);
+    }
+
+    /**
+     * Item-level kitchen preparation status update
+     */
+    public function updateItemStatus(Request $request, int $itemId): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $validated = $request->validate([
+            'kitchen_status' => 'required|in:pending,preparing,ready,served',
+        ]);
+
+        $item = OrderItem::whereHas('order', function ($q) use ($restaurant) {
+            $q->where('restaurant_id', $restaurant->id);
+        })->findOrFail($itemId);
+
+        $item->update(['kitchen_status' => $validated['kitchen_status']]);
+
+        return response()->json([
+            'message' => "Item '{$item->item_name}' marked as {$validated['kitchen_status']}.",
+            'item' => $item,
         ]);
     }
 }

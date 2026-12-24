@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import { X, Plus, Minus, AlertCircle } from 'lucide-react';
 import { MenuItem, MenuVariant, MenuAddon } from '../../types';
 import { DietaryIcon } from '../../components/common/Badge';
 import { formatCurrency } from '../../utils/format';
 import { useCartStore } from '../../stores/cartStore';
+import { modalBackdropVariants, modalPanelVariants } from '../../utils/motion';
 
 interface DishDetailModalProps {
   item: MenuItem;
@@ -59,9 +61,21 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({ item, onClose 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-label={item.name}>
       <div className="flex min-h-full items-end sm:items-center justify-center p-0 sm:p-4 text-center">
-        <div className="fixed inset-0 bg-black/55 transition-opacity" onClick={onClose} />
+        <motion.div
+          variants={modalBackdropVariants}
+          initial="hidden"
+          animate="visible"
+          className="fixed inset-0 bg-black/55"
+          onClick={onClose}
+          aria-hidden="true"
+        />
 
-        <div className="relative bg-surface w-full max-w-md rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-elevated text-left z-10 max-h-[90vh] flex flex-col border border-border">
+        <motion.div
+          variants={modalPanelVariants}
+          initial="hidden"
+          animate="visible"
+          className="relative bg-surface w-full max-w-md rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-elevated text-left z-10 max-h-[90dvh] flex flex-col border border-border"
+        >
           {item.image_url ? (
             <div className="relative h-44 w-full bg-canvas shrink-0">
               <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
@@ -230,13 +244,13 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({ item, onClose 
             <button
               type="button"
               onClick={handleAddToCart}
-              className="flex-1 h-11 bg-forest hover:bg-forest-hover text-white rounded-lg text-xs font-semibold flex items-center justify-between px-4 transition-colors"
+              className="flex-1 h-11 bg-forest hover:bg-forest-hover text-white rounded-lg text-xs font-semibold flex items-center justify-between px-4 transition-all duration-150 active:scale-[0.98]"
             >
               <span>Add to Cart</span>
               <span className="tabular-nums font-bold">{formatCurrency(totalPrice)}</span>
             </button>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
   );

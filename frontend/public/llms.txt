@@ -1,0 +1,19 @@
+# TableFlow — By Softrenix Technologies
+
+> Restaurant QR menu, contactless table ordering, Kitchen Display System (KDS), waiter service desk, cashier POS, and inventory management SaaS platform for Indian hospitality businesses.
+
+- Official Website: https://tableflow.softrenix.com
+- Company: Softrenix Technologies
+- Currency: INR (₹)
+- Free Trial: 14-day free trial (no credit card required)
+
+## Plans (Excl. 18% GST)
+- Starter: ₹1,500 one-time setup + ₹4,999/year (₹6,499 first year) — 1 outlet, up to 10 tables, 3 staff.
+- Professional: ₹2,000 one-time setup + ₹7,999/year (₹9,999 first year) — 1 outlet, up to 30 tables, 10 staff.
+- Business: ₹3,000 one-time setup + ₹11,999/year (₹14,999 first year) — up to 3 outlets, unlimited tables, 30 staff.
+
+## Key Pages
+- Features: https://tableflow.softrenix.com/features
+- How It Works: https://tableflow.softrenix.com/how-it-works
+- Pricing: https://tableflow.softrenix.com/pricing
+- Contact: https://tableflow.softrenix.com/contact

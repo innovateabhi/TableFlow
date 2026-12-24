@@ -93,7 +93,7 @@ export const CustomerOrderTrackingPage: React.FC = () => {
           </button>
           <button
             onClick={fetchStatus}
-            className="flex items-center gap-1 text-[11px] font-semibold text-forest hover:text-forest-light bg-white px-2.5 py-1 rounded-lg border border-border"
+            className="flex items-center gap-1 text-[11px] font-semibold text-forest hover:text-forest-light bg-surface px-2.5 py-1 rounded-lg border border-border"
           >
             <RefreshCw size={12} />
             <span>Refresh</span>
@@ -101,7 +101,7 @@ export const CustomerOrderTrackingPage: React.FC = () => {
         </div>
 
         {/* Status Card */}
-        <div className="bg-white rounded-2xl border border-border p-5 shadow-card text-center">
+        <div className="bg-surface rounded-2xl border border-border p-5 shadow-card text-center">
           <div className="w-14 h-14 rounded-2xl bg-forest text-white mx-auto flex items-center justify-center mb-3 shadow-sm">
             {order.fulfillment_status === 'preparing' ? (
               <ChefHat size={28} className="animate-pulse text-amber-300" />
@@ -168,7 +168,7 @@ export const CustomerOrderTrackingPage: React.FC = () => {
         </div>
 
         {/* Order Details Accordion */}
-        <div className="bg-white rounded-2xl border border-border p-4 shadow-card">
+        <div className="bg-surface rounded-2xl border border-border p-4 shadow-card">
           <h3 className="text-xs font-bold text-heading uppercase tracking-wider mb-3">
             Ordered Items
           </h3>

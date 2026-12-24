@@ -11,6 +11,7 @@ class Restaurant extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'organization_id',
         'name',
         'slug',
         'restaurant_type',
@@ -23,6 +24,7 @@ class Restaurant extends Model
         'city',
         'state',
         'pincode',
+        'gstin',
         'logo_url',
         'cover_url',
         'brand_color',
@@ -32,19 +34,32 @@ class Restaurant extends Model
         'tax_percentage',
         'service_charge_percentage',
         'is_order_acceptance_active',
+        'assistance_enabled',
+        'assistance_config',
+        'require_table_pin',
         'status',
+        'admin_notes',
         'trial_ends_at',
+        'complimentary_until',
         'onboarding_completed_at',
     ];
 
     protected $casts = [
         'opening_hours' => 'array',
+        'assistance_enabled' => 'boolean',
+        'assistance_config' => 'array',
         'tax_percentage' => 'float',
         'service_charge_percentage' => 'float',
         'is_order_acceptance_active' => 'boolean',
+        'require_table_pin' => 'boolean',
         'trial_ends_at' => 'datetime',
         'onboarding_completed_at' => 'datetime',
     ];
+
+    public function organization()
+    {
+        return $this->belongsTo(Organization::class);
+    }
 
     public function owner()
     {

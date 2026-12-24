@@ -1,0 +1,29 @@
+# MilesWeb Shared PHP Hosting — DocumentRoot (.htaccess) for https://tableflow.softrenix.com
+# Place compiled React Vite `dist/*` files inside public_html/ (or subdomain root)
+# Place Laravel backend outside public_html/ (e.g. ~/tableflow_backend/) and symlink or route /api to ~/tableflow_backend/public/
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS in production
+    RewriteCond %{HTTPS} off
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Route API & Sanctum requests to Laravel public entry point
+    RewriteCond %{REQUEST_URI} ^/(api|sanctum|uploads)/
+    RewriteRule ^(.*)$ api_public/$1 [L]
+
+    # Serve existing static files directly
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # React SPA fallback
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

@@ -1,13 +1,23 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
 import { Check, Sparkles, ArrowRight } from 'lucide-react';
 import { MarketingLayout } from './MarketingLayout';
 import api from '../../services/api';
 import { Plan } from '../../types';
 import { formatCurrency } from '../../utils/format';
+import { trackConversionEvent } from '../../utils/analytics';
+import { staggerContainerVariants, staggerItemVariants, VIEWPORT_ONCE } from '../../utils/motion';
+import { useAuthStore } from '../../stores/authStore';
 
 export const PricingPage: React.FC = () => {
+  const { token } = useAuthStore();
+
+  useEffect(() => {
+    trackConversionEvent('pricing_page_viewed');
+    api.post('/public/acquisition-event', { event_type: 'pricing_visit' }).catch(() => {});
+  }, []);
   const { data, isLoading } = useQuery({
     queryKey: ['public-plans'],
     queryFn: async () => {
@@ -39,7 +49,13 @@ export const PricingPage: React.FC = () => {
         {isLoading ? (
           <div className="py-16 text-center text-sm text-subtext">Loading subscription plans...</div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          <motion.div
+            variants={staggerContainerVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+            className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch"
+          >
             {plans.map((plan) => {
               const firstYearGst = Math.round(plan.first_year_package_price * (gstRate / 100) * 100) / 100;
               const firstYearTotal = plan.first_year_package_price + firstYearGst;
@@ -47,12 +63,13 @@ export const PricingPage: React.FC = () => {
               const renewalTotal = plan.annual_price + renewalGst;
 
               return (
-                <div
+                <motion.div
                   key={plan.id}
-                  className={`bg-surface rounded-xl p-6 shadow-card flex flex-col justify-between ${
+                  variants={staggerItemVariants}
+                  className={`bg-surface rounded-xl p-6 shadow-card flex flex-col justify-between transition-[border-color,box-shadow] duration-200 hover:shadow-elevated ${
                     plan.is_recommended
                       ? 'border-2 border-forest dark:border-sage ring-1 ring-forest/15'
-                      : 'border border-border'
+                      : 'border border-border hover:border-terracotta/40'
                   }`}
                 >
                   <div className="space-y-4">
@@ -67,33 +84,17 @@ export const PricingPage: React.FC = () => {
 
                     <p className="text-xs text-subtext leading-relaxed">{plan.description}</p>
 
-                    {/* Detailed Price & GST Breakdown */}
-                    <div className="p-4 rounded-xl bg-canvas border border-border space-y-2 text-xs">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-subtext">First-Year Total (excl. GST)</span>
-                        <span className="text-2xl font-bold text-heading tabular-nums">
-                          {formatCurrency(plan.first_year_package_price)}
+                    {/* Primary Annual Price */}
+                    <div className="pt-1">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-3xl font-extrabold text-heading tabular-nums">
+                          {formatCurrency(plan.annual_price)}
                         </span>
+                        <span className="text-xs font-medium text-subtext">+ {gstRate}% GST / year</span>
                       </div>
-                      <div className="flex justify-between text-subtext">
-                        <span>Annual subscription:</span>
-                        <span className="font-medium text-heading tabular-nums">{formatCurrency(plan.annual_price)}</span>
-                      </div>
-                      <div className="flex justify-between text-subtext">
-                        <span>One-time setup charge:</span>
-                        <span className="font-medium text-heading tabular-nums">{formatCurrency(plan.onboarding_fee)}</span>
-                      </div>
-                      <div className="flex justify-between text-subtext">
-                        <span>GST @ {gstRate}% (1st year):</span>
-                        <span className="font-medium text-heading tabular-nums">{formatCurrency(firstYearGst)}</span>
-                      </div>
-                      <div className="pt-2 border-t border-border flex justify-between font-bold text-heading">
-                        <span>1st Year Payable (incl. GST):</span>
-                        <span className="text-terracotta tabular-nums">{formatCurrency(firstYearTotal)}</span>
-                      </div>
-                      <div className="pt-1 text-[11px] text-subtext tabular-nums">
-                        Annual renewal from Year 2: <strong>{formatCurrency(plan.annual_price)} + {gstRate}% GST</strong> ({formatCurrency(renewalTotal)} total)
-                      </div>
+                      <p className="text-[11px] text-subtext mt-1 tabular-nums">
+                        Subsequent annual renewals: {formatCurrency(plan.annual_price)} + GST ({formatCurrency(renewalTotal)} incl. GST)
+                      </p>
                     </div>
 
                     {/* Explicit Plan Limits */}
@@ -109,8 +110,12 @@ export const PricingPage: React.FC = () => {
                         <span className="text-subtext">Active Tables</span>
                       </div>
                       <div className="p-2 rounded-lg bg-surface-secondary border border-border">
-                        <span className="font-bold text-heading block tabular-nums">{plan.max_staff}</span>
-                        <span className="text-subtext">Staff Accounts</span>
+                        <span className="font-bold text-heading block tabular-nums">
+                          {plan.max_waiter_kitchen === null || plan.max_waiter_kitchen === undefined
+                            ? 'Unlimited'
+                            : plan.max_waiter_kitchen}
+                        </span>
+                        <span className="text-subtext">Waiter &amp; KDS</span>
                       </div>
                     </div>
 
@@ -124,21 +129,50 @@ export const PricingPage: React.FC = () => {
                     </ul>
                   </div>
 
-                  <Link
-                    to="/register"
-                    className={`mt-6 w-full py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                      plan.is_recommended
-                        ? 'bg-forest hover:bg-forest-hover text-white'
-                        : 'bg-terracotta hover:bg-terracotta-hover text-white'
-                    }`}
-                  >
-                    <span>Start {trialDays}-Day Free Trial</span>
-                    <ArrowRight size={14} />
-                  </Link>
-                </div>
+                  <div className="mt-6 space-y-3">
+                    {/* Compact First-Year Info Box */}
+                    <div className="p-3.5 rounded-xl bg-canvas border border-border text-xs space-y-0.5">
+                      <div className="font-semibold text-subtext">First-year subscription</div>
+                      <div className="text-sm font-bold text-heading tabular-nums">
+                        {formatCurrency(plan.first_year_package_price)} + GST{' '}
+                        <span className="text-[11px] font-medium text-subtext">
+                          ({formatCurrency(firstYearTotal)} incl. {gstRate}% GST)
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-subtext tabular-nums">
+                        Includes {formatCurrency(plan.onboarding_fee)} one-time setup &amp; training.
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Link
+                        to={
+                          token
+                            ? `/app/checkout?plan=${encodeURIComponent(plan.code)}`
+                            : `/register?intent=subscribe&plan=${encodeURIComponent(plan.code)}`
+                        }
+                        className={`w-full py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] ${
+                          plan.is_recommended
+                            ? 'bg-forest hover:bg-forest-hover text-white'
+                            : 'bg-terracotta hover:bg-terracotta-hover text-white'
+                        }`}
+                      >
+                        <span>Choose {plan.name}</span>
+                        <ArrowRight size={14} />
+                      </Link>
+                      <Link
+                        to={`/register?plan=${encodeURIComponent(plan.code)}`}
+                        onClick={() => trackConversionEvent('start_free_trial_click', { location: `pricing_${plan.code}` })}
+                        className="w-full py-2 rounded-lg border border-border bg-canvas hover:bg-surface-secondary text-heading text-xs font-semibold flex items-center justify-center transition-colors"
+                      >
+                        Start {trialDays}-Day Free Trial
+                      </Link>
+                    </div>
+                  </div>
+                </motion.div>
               );
             })}
-          </div>
+          </motion.div>
         )}
 
         {/* Feature Comparison Table */}
@@ -164,8 +198,30 @@ export const PricingPage: React.FC = () => {
                   {plans.map((p) => <td key={p.id} className="py-3 px-4 tabular-nums">{p.max_tables ?? 'Unlimited'}</td>)}
                 </tr>
                 <tr>
-                  <td className="py-3 pr-4 font-medium text-heading">Staff Accounts (excl. owner)</td>
-                  {plans.map((p) => <td key={p.id} className="py-3 px-4 tabular-nums">{p.max_staff}</td>)}
+                  <td className="py-3 pr-4 font-medium text-heading">Waiter &amp; Kitchen (Combined)</td>
+                  {plans.map((p) => (
+                    <td key={p.id} className="py-3 px-4 tabular-nums">
+                      {p.max_waiter_kitchen === null || p.max_waiter_kitchen === undefined
+                        ? 'Unlimited'
+                        : `Up to ${p.max_waiter_kitchen}`}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 font-medium text-heading">Cashier Accounts</td>
+                  {plans.map((p) => (
+                    <td key={p.id} className="py-3 px-4 tabular-nums">
+                      {p.max_cashiers === null || p.max_cashiers === undefined ? 'Unlimited' : `Up to ${p.max_cashiers}`}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 font-medium text-heading">Manager Accounts</td>
+                  {plans.map((p) => (
+                    <td key={p.id} className="py-3 px-4 tabular-nums">
+                      {p.max_managers === null || p.max_managers === undefined ? 'Unlimited' : `Up to ${p.max_managers}`}
+                    </td>
+                  ))}
                 </tr>
                 <tr>
                   <td className="py-3 pr-4 font-medium text-heading">One-Time Setup Fee</td>
@@ -183,6 +239,41 @@ export const PricingPage: React.FC = () => {
             </table>
           </div>
         )}
+
+        {/* Setup Charge Inclusions */}
+        <div className="bg-surface border border-border rounded-xl p-6 sm:p-8 shadow-card space-y-4">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-terracotta">
+              One-Time First-Year Setup
+            </span>
+            <h2 className="text-lg font-bold text-heading mt-1">
+              What is included in the first-year setup & onboarding charge?
+            </h2>
+            <p className="text-xs text-subtext mt-1">
+              The one-time setup fee is charged only during initial subscription activation and is excluded from subsequent annual renewals.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-heading">
+            {[
+              'Restaurant onboarding',
+              'Initial restaurant branding',
+              'Digital menu configuration',
+              'Table QR code generation',
+              'Staff account configuration',
+              'Basic staff & owner training',
+              'Initial system configuration',
+              'Deployment assistance',
+            ].map((inc) => (
+              <div key={inc} className="p-3 rounded-lg bg-canvas border border-border flex items-center gap-2">
+                <Check size={14} className="text-status-success shrink-0" />
+                <span>{inc}</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-subtext">
+            Note: Physical QR table stands, thermal printers, POS hardware, and additional custom development services are not included automatically.
+          </p>
+        </div>
       </section>
     </MarketingLayout>
   );

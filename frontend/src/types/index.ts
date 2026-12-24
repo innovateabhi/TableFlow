@@ -25,6 +25,12 @@ export interface Restaurant {
   tax_percentage: number;
   service_charge_percentage: number;
   is_order_acceptance_active: boolean;
+  assistance_enabled?: boolean;
+  assistance_config?: {
+    disabled_types?: string[];
+    cooldown_seconds?: number;
+    escalation_minutes?: number;
+  };
   status: 'trial' | 'active' | 'suspended' | 'expired';
   trial_ends_at?: string;
 }
@@ -202,13 +208,21 @@ export interface KitchenTicket {
 export interface WaiterRequest {
   id: number;
   restaurant_id: number;
+  outlet_id?: number | null;
   table_id: number;
   table_session_id: number;
-  request_type: 'call_waiter' | 'request_water' | 'request_bill' | 'general_assistance';
-  status: 'pending' | 'acknowledged' | 'resolved';
+  request_type: 'call_waiter' | 'request_water' | 'request_bill' | 'urgent_assistance' | 'general_assistance';
+  priority?: 'normal' | 'high' | 'critical';
+  status: 'pending' | 'acknowledged' | 'completed' | 'resolved' | 'cancelled';
   notes?: string;
+  acknowledged_by?: number | null;
+  assigned_to?: number | null;
+  acknowledged_at?: string | null;
+  completed_at?: string | null;
   created_at: string;
   table?: Table;
+  acknowledger?: { id: number; name: string };
+  assignee?: { id: number; name: string };
 }
 
 export interface Plan {
@@ -222,7 +236,12 @@ export interface Plan {
   gst_rate: number;
   max_outlets: number;
   max_tables: number | null;
-  max_staff: number;
+  max_staff: number | null;
+  max_waiter_kitchen?: number | null;
+  max_managers?: number | null;
+  max_cashiers?: number | null;
+  max_waiters?: number | null;
+  max_kitchen?: number | null;
   features: string[];
   is_active: boolean;
   is_recommended: boolean;

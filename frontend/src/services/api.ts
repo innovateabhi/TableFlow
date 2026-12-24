@@ -39,8 +39,17 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      if (!window.location.pathname.startsWith('/q/') && !window.location.pathname.startsWith('/r/')) {
+      const reqUrl = String(error.config?.url || '');
+      const isPublicPath =
+        window.location.pathname.startsWith('/q/') ||
+        window.location.pathname.startsWith('/r/');
+      const isAuthEndpoint =
+        reqUrl.includes('/auth/login') || reqUrl.includes('/auth/logout');
+
+      if (!isPublicPath && !isAuthEndpoint) {
         localStorage.removeItem('tableflow_token');
+        localStorage.removeItem('tableflow_active_restaurant_id');
+        window.dispatchEvent(new CustomEvent('tableflow:unauthorized'));
       }
     }
     return Promise.reject(error);

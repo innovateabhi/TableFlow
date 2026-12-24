@@ -49,3 +49,35 @@ export function playNotificationChime(): void {
     // Ignore audio errors
   }
 }
+
+export function playUrgentAlertChime(): void {
+  try {
+    if (!audioCtx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      audioCtx = new AudioCtx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+
+    const now = audioCtx.currentTime;
+    const beeps = [0, 0.2, 0.4];
+    for (const offset of beeps) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(987.77, now + offset);
+      osc.frequency.setValueAtTime(1174.66, now + offset + 0.08);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.2, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.17);
+    }
+  } catch {
+    // Ignore audio errors
+  }
+}

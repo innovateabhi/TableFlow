@@ -308,4 +308,86 @@ class TableController extends Controller
             'table' => $table,
         ]);
     }
+
+    /**
+     * Staff-assisted table session activation
+     */
+    public function openSession(Request $request, int $id): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $table = RestaurantTable::where('restaurant_id', $restaurant->id)->findOrFail($id);
+
+        $existing = TableSession::where('restaurant_id', $restaurant->id)
+            ->where('table_id', $table->id)
+            ->where('status', 'active')
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'message' => "Table {$table->table_number} already has an active session.",
+                'session' => $existing,
+            ]);
+        }
+
+        $session = TableSession::create([
+            'restaurant_id' => $restaurant->id,
+            'table_id' => $table->id,
+            'session_code' => 'SESS-' . strtoupper(Str::random(10)),
+            'status' => 'active',
+            'started_at' => now(),
+        ]);
+
+        $table->update(['status' => 'occupied']);
+
+        return response()->json([
+            'message' => "Table {$table->table_number} activated.",
+            'session' => $session,
+            'table' => $table->fresh(),
+        ], 201);
+    }
+
+    /**
+     * Transfer an active dining session & its orders to another available table
+     */
+    public function transferTable(Request $request, int $id): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $validated = $request->validate([
+            'target_table_id' => 'required|integer|different:' . $id,
+        ]);
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($restaurant, $id, $validated) {
+            $source = RestaurantTable::where('restaurant_id', $restaurant->id)->lockForUpdate()->findOrFail($id);
+            $target = RestaurantTable::where('restaurant_id', $restaurant->id)->lockForUpdate()->findOrFail($validated['target_table_id']);
+
+            $sourceSession = TableSession::where('restaurant_id', $restaurant->id)
+                ->where('table_id', $source->id)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->first();
+
+            if (!$sourceSession) {
+                return response()->json(['message' => 'Source table has no active dining session to transfer.'], 422);
+            }
+
+            $targetSession = TableSession::where('restaurant_id', $restaurant->id)
+                ->where('table_id', $target->id)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->first();
+
+            if ($targetSession) {
+                return response()->json(['message' => "Target table {$target->table_number} already has an active session."], 422);
+            }
+
+            $sourceSession->update(['table_id' => $target->id]);
+            Order::where('table_session_id', $sourceSession->id)->update(['table_id' => $target->id]);
+            $source->update(['status' => 'available']);
+            $target->update(['status' => 'occupied']);
+
+            return response()->json([
+                'message' => "Session transferred from Table {$source->table_number} to Table {$target->table_number}.",
+            ]);
+        });
+    }
 }

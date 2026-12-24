@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Ingredient;
+use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\RestaurantPayment;
@@ -82,6 +84,37 @@ class ReportController extends Controller
             ->groupBy('payment_method')
             ->get();
 
+        // Category performance
+        $categoryPerformance = OrderItem::join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->join('menu_items', 'order_items.menu_item_id', '=', 'menu_items.id')
+            ->join('menu_categories', 'menu_items.category_id', '=', 'menu_categories.id')
+            ->where('orders.restaurant_id', $restaurant->id)
+            ->whereBetween('orders.created_at', [$startDate, $endDate])
+            ->where('orders.fulfillment_status', '!=', 'cancelled')
+            ->select('menu_categories.name as category_name', DB::raw('SUM(order_items.quantity) as items_sold'), DB::raw('SUM(order_items.subtotal) as revenue'))
+            ->groupBy('menu_categories.name')
+            ->orderBy('revenue', 'desc')
+            ->get();
+
+        $cancelledCount = Order::where('restaurant_id', $restaurant->id)
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->where('fulfillment_status', 'cancelled')
+            ->count();
+
+        $discountsTotal = (float) Order::where('restaurant_id', $restaurant->id)
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->where('fulfillment_status', '!=', 'cancelled')
+            ->sum('discount_amount');
+
+        $lowStockCount = Ingredient::where('restaurant_id', $restaurant->id)
+            ->whereColumn('current_stock', '<=', 'min_stock_level')
+            ->count();
+
+        $wastageUnits = (float) abs(InventoryMovement::where('restaurant_id', $restaurant->id)
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->where('type', 'wastage')
+            ->sum('quantity'));
+
         return response()->json([
             'range' => $range,
             'start_date' => $startDate->toDateString(),
@@ -91,9 +124,14 @@ class ReportController extends Controller
                 'total_order_value' => $totalOrderValue,
                 'collected_revenue' => $collectedRevenue,
                 'average_order_value' => $avgOrderValue,
+                'cancelled_orders' => $cancelledCount,
+                'discounts_total' => $discountsTotal,
+                'low_stock_count' => $lowStockCount,
+                'wastage_units' => $wastageUnits,
             ],
             'daily_trend' => $dailyTrend,
             'top_dishes' => $topDishes,
+            'category_performance' => $categoryPerformance,
             'payment_breakdown' => $paymentBreakdown,
         ]);
     }

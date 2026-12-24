@@ -146,7 +146,7 @@ export const MenuPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsCatModalOpen(true)}
-            className="px-3 py-1.5 bg-white border border-border text-heading rounded-lg text-xs font-semibold hover:bg-canvas shadow-xs"
+            className="px-3 py-1.5 bg-surface border border-border text-heading rounded-lg text-xs font-semibold hover:bg-canvas shadow-xs"
           >
             + Add Category
           </button>
@@ -168,7 +168,7 @@ export const MenuPage: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
               selectedCatId === c.id
                 ? 'bg-forest text-white shadow-xs'
-                : 'bg-white border border-border text-subtext hover:bg-canvas'
+                : 'bg-surface border border-border text-subtext hover:bg-canvas'
             }`}
           >
             {c.name} ({c.items?.length || 0})

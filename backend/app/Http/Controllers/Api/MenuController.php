@@ -268,4 +268,137 @@ class MenuController extends Controller
             'item' => $item,
         ]);
     }
+
+    /**
+     * Upload safe dish image (JPG/PNG/WebP/GIF only, no SVG)
+     */
+    public function uploadItemImage(Request $request, int $id): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $item = MenuItem::where('restaurant_id', $restaurant->id)->findOrFail($id);
+
+        $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:5120',
+        ]);
+
+        $file = $request->file('image');
+        $filename = 'dish_' . \Illuminate\Support\Str::random(16) . '.' . $file->getClientOriginalExtension();
+        $destinationPath = public_path("uploads/tenants/{$restaurant->id}/menu");
+        if (!file_exists($destinationPath)) {
+            mkdir($destinationPath, 0755, true);
+        }
+
+        $file->move($destinationPath, $filename);
+        $url = url("uploads/tenants/{$restaurant->id}/menu/" . $filename);
+        $item->update(['image_url' => $url]);
+        Cache::forget("public_menu_{$restaurant->id}");
+
+        return response()->json(['message' => 'Dish image uploaded.', 'image_url' => $url, 'item' => $item]);
+    }
+
+    /**
+     * Bulk availability toggle
+     */
+    public function bulkAvailability(Request $request): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $validated = $request->validate([
+            'item_ids' => 'required|array|min:1',
+            'item_ids.*' => 'integer',
+            'is_available' => 'required|boolean',
+        ]);
+
+        $updated = MenuItem::where('restaurant_id', $restaurant->id)
+            ->whereIn('id', $validated['item_ids'])
+            ->update(['is_available' => $validated['is_available']]);
+
+        Cache::forget("public_menu_{$restaurant->id}");
+
+        return response()->json(['message' => "{$updated} item(s) updated."]);
+    }
+
+    /**
+     * Create Add-on Group with addons
+     */
+    public function storeAddonGroup(Request $request): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'min_selections' => 'nullable|integer|min:0',
+            'max_selections' => 'nullable|integer|min:1',
+            'is_required' => 'nullable|boolean',
+            'addons' => 'nullable|array',
+            'addons.*.name' => 'required|string|max:100',
+            'addons.*.price' => 'required|numeric|min:0',
+        ]);
+
+        $group = DB::transaction(function () use ($restaurant, $validated) {
+            $g = MenuAddonGroup::create([
+                'restaurant_id' => $restaurant->id,
+                'name' => $validated['name'],
+                'min_selections' => $validated['min_selections'] ?? 0,
+                'max_selections' => $validated['max_selections'] ?? 5,
+                'is_required' => $validated['is_required'] ?? false,
+            ]);
+
+            if (!empty($validated['addons'])) {
+                foreach ($validated['addons'] as $ad) {
+                    MenuAddon::create([
+                        'addon_group_id' => $g->id,
+                        'name' => $ad['name'],
+                        'price' => $ad['price'],
+                        'is_available' => true,
+                    ]);
+                }
+            }
+            return $g->load('addons');
+        });
+
+        Cache::forget("public_menu_{$restaurant->id}");
+
+        return response()->json(['message' => 'Add-on group created.', 'addon_group' => $group], 201);
+    }
+
+    public function deleteAddonGroup(Request $request, int $id): JsonResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $group = MenuAddonGroup::where('restaurant_id', $restaurant->id)->findOrFail($id);
+        $group->delete();
+        Cache::forget("public_menu_{$restaurant->id}");
+
+        return response()->json(['message' => 'Add-on group deleted.']);
+    }
+
+    /**
+     * Export Menu as CSV
+     */
+    public function exportCsv(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $restaurant = $request->attributes->get('restaurant');
+        $items = MenuItem::with('category')
+            ->where('restaurant_id', $restaurant->id)
+            ->orderBy('category_id')
+            ->get();
+
+        return response()->stream(function () use ($items) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, ['Category', 'Name', 'Description', 'Base Price', 'Food Type', 'Prep Time (min)', 'Available']);
+            foreach ($items as $item) {
+                fputcsv($handle, [
+                    $item->category?->name ?? 'Uncategorized',
+                    $item->name,
+                    $item->description ?? '',
+                    $item->base_price,
+                    $item->food_type,
+                    $item->prep_time_minutes,
+                    $item->is_available ? '1' : '0',
+                ]);
+            }
+            fclose($handle);
+        }, 200, [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="menu_' . now()->format('Ymd_His') . '.csv"',
+        ]);
+    }
 }

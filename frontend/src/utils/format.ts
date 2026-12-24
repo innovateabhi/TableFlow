@@ -4,11 +4,13 @@ import { OrderStatus } from '../types';
  * Format currency in Indian Rupees (INR)
  */
 export function formatCurrency(amount: number | string | undefined): string {
-  if (amount === undefined || amount === null) return '₹0.00';
+  if (amount === undefined || amount === null) return '₹0';
   const val = typeof amount === 'string' ? parseFloat(amount) : amount;
+  if (Number.isNaN(val)) return '₹0';
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(val);
 }

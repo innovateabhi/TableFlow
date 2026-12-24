@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sun, Moon, Monitor } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useThemeStore, ThemePreference } from '../../stores/themeStore';
 
 interface ThemeSelectorProps {
@@ -7,33 +8,57 @@ interface ThemeSelectorProps {
 }
 
 export const ThemeSelector: React.FC<ThemeSelectorProps> = ({ compact = false }) => {
-  const { preference, setPreference } = useThemeStore();
+  const { preference, resolved, setPreference } = useThemeStore();
 
+  // Compact header toggle: direct single-click Light <-> Dark with Moon (light) / Sun (dark)
+  if (compact) {
+    const isDark = resolved === 'dark';
+    const nextTheme: ThemePreference = isDark ? 'light' : 'dark';
+    const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+
+    return (
+      <button
+        type="button"
+        onClick={() => setPreference(nextTheme)}
+        aria-label={label}
+        title={label}
+        className="w-9 h-9 rounded-full flex items-center justify-center text-heading hover:bg-surface-secondary transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          {isDark ? (
+            <motion.span
+              key="sun"
+              initial={{ opacity: 0, rotate: -45, scale: 0.85 }}
+              animate={{ opacity: 1, rotate: 0, scale: 1 }}
+              exit={{ opacity: 0, rotate: 45, scale: 0.85 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="inline-flex"
+            >
+              <Sun size={18} strokeWidth={1.9} />
+            </motion.span>
+          ) : (
+            <motion.span
+              key="moon"
+              initial={{ opacity: 0, rotate: 45, scale: 0.85 }}
+              animate={{ opacity: 1, rotate: 0, scale: 1 }}
+              exit={{ opacity: 0, rotate: -45, scale: 0.85 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="inline-flex"
+            >
+              <Moon size={18} strokeWidth={1.9} />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </button>
+    );
+  }
+
+  // Full 3-option selector preserved for account settings / profile menu
   const options: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
     { value: 'light', label: 'Light', icon: <Sun size={14} /> },
     { value: 'dark', label: 'Dark', icon: <Moon size={14} /> },
     { value: 'system', label: 'System', icon: <Monitor size={14} /> },
   ];
-
-  if (compact) {
-    const nextMap: Record<ThemePreference, ThemePreference> = {
-      light: 'dark',
-      dark: 'system',
-      system: 'light',
-    };
-    const current = options.find((o) => o.value === preference) || options[2];
-    return (
-      <button
-        type="button"
-        onClick={() => setPreference(nextMap[preference])}
-        aria-label={`Theme: ${current.label}. Click to switch.`}
-        title={`Theme: ${current.label}`}
-        className="p-2 rounded-lg border border-border bg-surface hover:bg-surface-secondary text-subtext hover:text-heading transition-colors"
-      >
-        {current.icon}
-      </button>
-    );
-  }
 
   return (
     <div

@@ -20,6 +20,7 @@ class MenuItem extends Model
         'food_type',
         'is_available',
         'prep_time_minutes',
+        'kitchen_station',
         'spice_level',
         'allergen_info',
         'is_featured',
